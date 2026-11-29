@@ -123,7 +123,11 @@ fun HomeScreen() {
             pageStateHolder.SaveableStateProvider(currentPage) {
                 when (currentPage) {
                     HomePage.Finder -> FinderPage(bottomContentPadding = padding.calculateBottomPadding())
-                    HomePage.Music -> MusicPage(bottomContentPadding = padding.calculateBottomPadding())
+                    HomePage.Music ->
+                        MusicPage(
+                            bottomContentPadding = padding.calculateBottomPadding(),
+                            active = !sheetState.isVisible && backStack.lastOrNull() is HomeRoute,
+                        )
                     HomePage.Library -> LibraryPage(bottomContentPadding = padding.calculateBottomPadding())
                 }
             }

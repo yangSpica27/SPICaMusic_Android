@@ -2,9 +2,11 @@
 
 package me.spica27.spicamusic.ui.home.page
 
+import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -14,12 +16,11 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -27,28 +28,26 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
-import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.foundation.gestures.stopScroll
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -63,9 +62,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.FormatListNumbered
 import androidx.compose.material.icons.filled.Person
@@ -74,7 +73,6 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SortByAlpha
 import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -82,13 +80,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -96,18 +93,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChange
-import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -119,14 +113,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.artwork.artwork
@@ -135,7 +128,6 @@ import me.spica27.spicamusic.common.entity.Artist
 import me.spica27.spicamusic.common.entity.Song
 import me.spica27.spicamusic.ui.dialog.SortMenuOption
 import me.spica27.spicamusic.ui.home.HomeViewModel
-import me.spica27.spicamusic.ui.home.player_bar.GlassNavigationIndicatorState
 import me.spica27.spicamusic.ui.navigation.AlbumDetailRoute
 import me.spica27.spicamusic.ui.navigation.ArtistDetailRoute
 import me.spica27.spicamusic.ui.navigation.LocalBackStack
@@ -159,29 +151,26 @@ import me.spica27.spicamusic.ui.widget.artistDisplay
 import me.spica27.spicamusic.ui.widget.clickHighlight
 import me.spica27.spicamusic.ui.widget.combinedClickHighlight
 import me.spica27.spicamusic.ui.widget.displayName
-import me.spica27.spicamusic.ui.widget.materialSharedAxisZ
 import me.spica27.spicamusic.ui.widget.rememberIOSOverScrollEffect
 import org.koin.compose.viewmodel.koinActivityViewModel
-import kotlin.math.abs
 
 /** 音乐页：歌曲 / 专辑 / 歌手浏览 */
 
 /** 大标题收缩距离上限 */
 private val MastheadCollapseDistance = 140.dp
 
-/** 分段控件高度与滑块内缩 */
-private val SegmentedHeight = 44.dp
-private val SegmentedInset = 4.dp
-
-/** 搜索胶囊与排序按钮高度 */
-private val ControlHeight = 44.dp
+/** 分类标签和工具按钮的最小触控尺寸 */
+private val ControlHeight = 48.dp
 
 /** 列表行封面尺寸 */
 private val RowCoverSize = 48.dp
 
-/** 首屏入场槽位：刊头 0、分段 1、搜索行 2，条目从 3 起 */
-private const val ENTRANCE_ORDER_ITEM_BASE = 3
+/** 首屏入场槽位：刊头 0、工具栏 1，条目从 2 起 */
+private const val ENTRANCE_ORDER_ITEM_BASE = 2
 private const val ENTRANCE_MAX_ORDER = 10
+private const val SEARCH_DEBOUNCE_MILLIS = 300L
+private const val SEARCH_TRANSITION_MILLIS = 240
+private const val SEARCH_REVEAL_DELAY_MILLIS = 48
 
 /** 搜索、排序等列表更新使用短淡入淡出；标签切换由 entrance 负责入场。 */
 private val ItemFadeInSpec = tween<Float>(durationMillis = 160, easing = LinearOutSlowInEasing)
@@ -306,7 +295,10 @@ private enum class ArtistSortMode(
 }
 
 @Composable
-fun MusicPage(bottomContentPadding: Dp = 0.dp) {
+fun MusicPage(
+    bottomContentPadding: Dp = 0.dp,
+    active: Boolean = true,
+) {
     val backStack = LocalBackStack.current
     val homeViewModel: HomeViewModel = koinActivityViewModel()
     val playerViewModel = LocalPlayerViewModel.current
@@ -321,14 +313,24 @@ fun MusicPage(bottomContentPadding: Dp = 0.dp) {
     val albums by homeViewModel.albums.collectAsStateWithLifecycle()
     val artists by homeViewModel.artists.collectAsStateWithLifecycle()
 
-    var selectedTab by rememberSaveable { mutableStateOf(MusicBrowserTab.Songs) }
+    var browseTab by rememberSaveable { mutableStateOf(MusicBrowserTab.Songs) }
+    var searchTab by rememberSaveable { mutableStateOf(MusicBrowserTab.Songs) }
+    var isSearchMode by rememberSaveable { mutableStateOf(false) }
+    var requestSearchFocus by remember { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var debouncedQuery by rememberSaveable { mutableStateOf("") }
     var songSortMode by rememberSaveable { mutableStateOf(SongSortMode.TitleAsc) }
     var albumSortMode by rememberSaveable { mutableStateOf(AlbumSortMode.TitleAsc) }
     var artistSortMode by rememberSaveable { mutableStateOf(ArtistSortMode.NameAsc) }
 
-    // 刊头、标签和搜索行只在首屏入场；列表在每次切换标签时重新入场。
+    val selectedTab = if (isSearchMode) searchTab else browseTab
+    val browseGridState = rememberLazyGridState()
+    val searchGridState = rememberLazyGridState()
+    val gridState = if (isSearchMode) searchGridState else browseGridState
+    val scrollScope = key(gridState) { rememberCoroutineScope() }
+    val searchTransition = updateTransition(isSearchMode, label = "musicSearchMode")
+
+    // 刊头与工具栏只在首屏入场；列表在每次切换分类时重新入场。
     var playEntrance by remember { mutableStateOf(true) }
     var playItemEntrance by remember { mutableStateOf(true) }
     var itemEntranceReplayKey by remember { mutableIntStateOf(0) }
@@ -340,57 +342,54 @@ fun MusicPage(bottomContentPadding: Dp = 0.dp) {
     val itemEntranceOrderBase = if (itemEntranceReplayKey == 0) ENTRANCE_ORDER_ITEM_BASE else 0
     val itemFadeInSpec = if (playItemEntrance) null else ItemFadeInSpec
 
-    val selectTab: (MusicBrowserTab) -> Unit = { tab ->
-        if (tab != selectedTab) {
-            playEntrance = false
-            playItemEntrance = true
-            itemEntranceReplayKey++
-            selectedTab = tab
+    fun selectTab(tab: MusicBrowserTab) {
+        if (tab == selectedTab) {
+            scrollScope.launch { gridState.animateScrollToItem(0) }
+            return
+        }
+        playEntrance = false
+        playItemEntrance = true
+        itemEntranceReplayKey++
+        if (isSearchMode) {
+            searchGridState.requestScrollToItem(0)
+            searchTab = tab
+        } else {
+            // 工具栏已贴顶时，切换分类也从列表顶部开始浏览。
+            browseGridState.requestScrollToItem(if (browseGridState.firstVisibleItemIndex > 0) 1 else 0)
+            browseTab = tab
         }
     }
 
-    @OptIn(FlowPreview::class)
-    LaunchedEffect(Unit) {
-        snapshotFlow { searchQuery }
-            .debounce(300)
-            .collect { debouncedQuery = it }
+    fun applySearchQuery(query: String) {
+        if (debouncedQuery == query) return
+        searchGridState.requestScrollToItem(0)
+        debouncedQuery = query
     }
 
-    val filteredSongs =
-        remember(allSongs, debouncedQuery, songSortMode) {
-            allSongs
-                .filterSongsBy(debouncedQuery)
-                .sortedWith(songSortMode.comparator)
+    LaunchedEffect(isSearchMode) {
+        val previousGridState = if (isSearchMode) browseGridState else searchGridState
+        // 两个网格在过渡中同时留在布局，停止旧网格的惯性滚动后再保留位置。
+        if (previousGridState.isScrollInProgress) {
+            previousGridState.stopScroll(MutatePriority.PreventUserInput)
         }
-    val filteredAlbums =
-        remember(albums, debouncedQuery, albumSortMode) {
-            albums
-                .filterAlbumsBy(debouncedQuery)
-                .sortedWith(albumSortMode.comparator)
+        if (isSearchMode) {
+            snapshotFlow { searchQuery.trim() }.collectLatest { query ->
+                if (query.isNotEmpty()) delay(SEARCH_DEBOUNCE_MILLIS)
+                applySearchQuery(query)
+            }
         }
-    val filteredArtists =
-        remember(artists, debouncedQuery, artistSortMode) {
-            artists
-                .filterArtistsBy(debouncedQuery)
-                .sortedWith(artistSortMode.comparator)
-        }
-    val searching = debouncedQuery.isNotBlank()
-    val visibleCount =
-        when (selectedTab) {
-            MusicBrowserTab.Songs -> filteredSongs.size
-            MusicBrowserTab.Albums -> filteredAlbums.size
-            MusicBrowserTab.Artists -> filteredArtists.size
-        }
+    }
+
+    val sortedSongs = remember(allSongs, songSortMode) { allSongs.sortedWith(songSortMode.comparator) }
+    val sortedAlbums = remember(albums, albumSortMode) { albums.sortedWith(albumSortMode.comparator) }
+    val sortedArtists = remember(artists, artistSortMode) { artists.sortedWith(artistSortMode.comparator) }
     val sortIsDefault =
-        when (selectedTab) {
+        when (browseTab) {
             MusicBrowserTab.Songs -> songSortMode == SongSortMode.TitleAsc
             MusicBrowserTab.Albums -> albumSortMode == AlbumSortMode.TitleAsc
             MusicBrowserTab.Artists -> artistSortMode == ArtistSortMode.NameAsc
         }
 
-    val gridState = rememberLazyGridState()
-    val scope = rememberCoroutineScope()
-    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     val dismissKeyboard = {
@@ -398,11 +397,44 @@ fun MusicPage(bottomContentPadding: Dp = 0.dp) {
         focusManager.clearFocus()
     }
 
+    fun enterSearch() {
+        if (isSearchMode) return
+        // 搜索独立保存分类和滚动位置，取消后直接恢复浏览现场。
+        searchTab = browseTab
+        searchGridState.requestScrollToItem(0)
+        searchQuery = ""
+        debouncedQuery = ""
+        playEntrance = false
+        playItemEntrance = false
+        requestSearchFocus = true
+        isSearchMode = true
+    }
+
+    fun exitSearch() {
+        if (!isSearchMode) return
+        dismissKeyboard()
+        requestSearchFocus = false
+        isSearchMode = false
+        playItemEntrance = false
+    }
+
+    BackHandler(enabled = active && isSearchMode, onBack = ::exitSearch)
+
+    LaunchedEffect(isSearchMode, searchGridState, keyboardController, focusManager) {
+        if (isSearchMode) {
+            // 仅在用户拖动时收键盘，筛选结果主动回到顶部时保留输入焦点。
+            searchGridState.interactionSource.interactions.filterIsInstance<DragInteraction.Start>().collect {
+                dismissKeyboard()
+            }
+        }
+    }
+
     // 排序菜单按触发按钮在窗口中的位置显示。
     fun openSortMenu(anchor: PopupAnchor) {
+        if (isSearchMode) return
         dismissKeyboard.invoke()
         val route =
-            when (selectedTab) {
+            when (browseTab) {
                 MusicBrowserTab.Songs ->
                     SortMenuDialogRoute(
                         anchorIcon = Icons.AutoMirrored.Filled.Sort,
@@ -452,7 +484,6 @@ fun MusicPage(bottomContentPadding: Dp = 0.dp) {
             .collect {
                 playEntrance = false
                 playItemEntrance = false
-                dismissKeyboard()
             }
     }
 
@@ -460,274 +491,379 @@ fun MusicPage(bottomContentPadding: Dp = 0.dp) {
         modifier =
             Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background),
+                .background(MaterialTheme.colorScheme.background)
+                .statusBarsPadding()
+                .imePadding(),
     ) {
-        LazyVerticalGrid(
-            state = gridState,
-            columns = GridCells.Fixed(2),
-            modifier = Modifier.fillMaxSize(),
-            contentPadding =
-                PaddingValues(
-                    start = LayoutTokens.MusicHeaderHorizontalPadding,
-                    end = LayoutTokens.MusicHeaderHorizontalPadding,
-                    top = statusBarTop + 56.dp,
-                    bottom = bottomContentPadding + Spacing.Large,
-                ),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.Medium),
-            overscrollEffect = rememberIOSOverScrollEffect(Orientation.Vertical),
-        ) {
-            item(key = "masthead", span = { GridItemSpan(maxLineSpan) }, contentType = "masthead") {
-                MusicMasthead(
-                    songsCount = allSongs.size,
-                    albumsCount = albums.size,
-                    artistsCount = artists.size,
-                    searching = searching,
-                    tab = selectedTab,
-                    foundCount = visibleCount,
-                    modifier =
-                        Modifier
-                            .padding(top = Spacing.Large)
-                            .entrance(order = 0, play = playEntrance)
-                            .graphicsLayer {
-                                val t = mastheadCollapse(gridState)
-                                transformOrigin = TransformOrigin(0f, 0f)
-                                alpha = 1f - t
-                                translationY = -t * 16.dp.toPx()
-                                scaleX = 1f - 0.18f * t
-                                scaleY = 1f - 0.18f * t
-                            },
-                )
+        // 退场时保留结果和输入内容，画面收起后再清空。
+        LaunchedEffect(isSearchMode, searchTransition) {
+            if (!isSearchMode) {
+                snapshotFlow { !searchTransition.currentState && !searchTransition.isRunning }.first { it }
+                searchQuery = ""
+                debouncedQuery = ""
             }
+        }
 
-            item(key = "tabs", span = { GridItemSpan(maxLineSpan) }, contentType = "tabs") {
-                MusicSegmentedTabs(
-                    selectedTab = selectedTab,
-                    onSelect = selectTab,
-                    modifier =
-                        Modifier
-                            .padding(top = Spacing.Large)
-                            .entrance(order = 1, play = playEntrance),
-                )
-            }
-
-            item(key = "search", span = { GridItemSpan(maxLineSpan) }, contentType = "search") {
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(top = Spacing.Small, bottom = Spacing.Small)
-                            .entrance(order = 2, play = playEntrance),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.Small),
-                ) {
-                    MusicSearchPill(
-                        query = searchQuery,
-                        hint = stringResource(selectedTab.searchHintRes),
-                        onQueryChange = { searchQuery = it },
-                        onClear = { searchQuery = "" },
-                        onSubmit = dismissKeyboard,
-                        modifier = Modifier.weight(1f),
-                    )
-                    MusicSortButton(
-                        active = !sortIsDefault,
-                        onClick = ::openSortMenu,
-                    )
+        searchTransition.AnimatedContent(
+            transitionSpec = {
+                if (reducedMotion) {
+                    (EnterTransition.None togetherWith ExitTransition.None).using(null)
+                } else {
+                    val enterDelay = if (targetState) SEARCH_REVEAL_DELAY_MILLIS else 30
+                    val enter = fadeIn(tween(SEARCH_TRANSITION_MILLIS - enterDelay, enterDelay, easing = EaseOutEmphasized))
+                    val exit = fadeOut(tween(durationMillis = 150, delayMillis = 24)) + ExitTransition.KeepUntilTransitionsFinished
+                    (enter togetherWith exit).using(null)
                 }
-            }
-
-            when (selectedTab) {
-                MusicBrowserTab.Songs -> {
-                    if (filteredSongs.isEmpty()) {
-                        item(key = "songs_empty", span = { GridItemSpan(maxLineSpan) }, contentType = "empty") {
-                            MusicEmptyState(
-                                title =
-                                    stringResource(
-                                        if (allSongs.isEmpty()) {
-                                            R.string.music_no_songs_title
-                                        } else {
-                                            R.string.music_empty_songs_title
-                                        },
-                                    ),
-                                subtitle =
-                                    stringResource(
-                                        if (allSongs.isEmpty()) {
-                                            R.string.music_no_songs_subtitle
-                                        } else {
-                                            R.string.music_empty_songs_subtitle
-                                        },
-                                    ),
-                                actionLabel = stringResource(R.string.scan_local_music).takeIf { allSongs.isEmpty() },
-                                onActionClick =
-                                    {
-                                        backStack.add(ScannerRoute)
-                                        Unit
-                                    }.takeIf { allSongs.isEmpty() },
-                                modifier =
-                                    Modifier
-                                        .animateItem(
-                                            fadeInSpec = itemFadeInSpec,
-                                            placementSpec = null,
-                                            fadeOutSpec = ItemFadeOutSpec,
-                                        ).entrance(
-                                            order = itemEntranceOrderBase,
-                                            play = playItemEntrance,
-                                            replayKey = itemEntranceReplayKey,
-                                        ),
-                            )
+            },
+        ) { showingSearch ->
+            val visibilityScope = this
+            val isTarget = showingSearch == isSearchMode
+            // 保留退场画面，但播歌、进详情等触摸操作仅由目标网格接收。
+            val inputModifier =
+                if (isTarget) {
+                    Modifier
+                } else {
+                    Modifier.clearAndSetSemantics {}.pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                            }
                         }
-                    } else {
-                        itemsIndexed(
-                            items = filteredSongs,
-                            key = { _, song -> "song:${song.mediaStoreId}" },
-                            span = { _, _ -> GridItemSpan(maxLineSpan) },
-                            contentType = { _, _ -> "song" },
-                        ) { index, song ->
-                            MusicSongRow(
-                                song = song,
-                                isPlaying = playingMediaId == song.mediaStoreId.toString(),
-                                onClick = {
-                                    playerViewModel.updatePlaylistWithSongs(
-                                        songs = filteredSongs,
-                                        startSong = song,
-                                        autoStart = true,
+                    }
+                }
+            val selectedTab = if (showingSearch) searchTab else browseTab
+            val gridState = if (showingSearch) searchGridState else browseGridState
+            val filterQuery = if (showingSearch) debouncedQuery else ""
+            val filteredSongs = remember(sortedSongs, filterQuery) { sortedSongs.filterSongsBy(filterQuery) }
+            val filteredAlbums = remember(sortedAlbums, filterQuery) { sortedAlbums.filterAlbumsBy(filterQuery) }
+            val filteredArtists = remember(sortedArtists, filterQuery) { sortedArtists.filterArtistsBy(filterQuery) }
+            val visibleCount =
+                when (selectedTab) {
+                    MusicBrowserTab.Songs -> filteredSongs.size
+                    MusicBrowserTab.Albums -> filteredAlbums.size
+                    MusicBrowserTab.Artists -> filteredArtists.size
+                }
+
+            LazyVerticalGrid(
+                state = gridState,
+                columns = GridCells.Fixed(2),
+                modifier = Modifier.fillMaxSize().then(inputModifier),
+                contentPadding =
+                    PaddingValues(
+                        start = LayoutTokens.MusicHeaderHorizontalPadding,
+                        end = LayoutTokens.MusicHeaderHorizontalPadding,
+                        bottom = bottomContentPadding + Spacing.Large,
+                    ),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.Medium),
+                overscrollEffect = rememberIOSOverScrollEffect(Orientation.Vertical),
+                userScrollEnabled = isTarget,
+            ) {
+                if (!showingSearch) {
+                    item(key = "masthead", span = { GridItemSpan(maxLineSpan) }, contentType = "masthead") {
+                        val titleTransition =
+                            if (reducedMotion) {
+                                Modifier
+                            } else {
+                                with(visibilityScope) {
+                                    val origin = TransformOrigin(0f, 0f)
+                                    val enterSpec = tween<Float>(durationMillis = 210, easing = EaseOutEmphasized)
+                                    val exitSpec = tween<Float>(durationMillis = 165, easing = EaseOutEmphasized)
+                                    // 刊头回到左上角收起，与搜索框的缩放各自独立。
+                                    Modifier.animateEnterExit(
+                                        enter = fadeIn(enterSpec) + scaleIn(enterSpec, initialScale = 0.88f, transformOrigin = origin),
+                                        exit = fadeOut(exitSpec) + scaleOut(exitSpec, targetScale = 0.88f, transformOrigin = origin),
+                                        label = "musicSearchMasthead",
                                     )
+                                }
+                            }
+                        MusicMasthead(
+                            songsCount = allSongs.size,
+                            albumsCount = albums.size,
+                            artistsCount = artists.size,
+                            modifier =
+                                Modifier
+                                    .padding(vertical = Spacing.Large)
+                                    .entrance(order = 0, play = playEntrance)
+                                    .then(titleTransition)
+                                    .graphicsLayer {
+                                        val t = mastheadCollapse(browseGridState)
+                                        transformOrigin = TransformOrigin(0f, 0f)
+                                        alpha = 1f - t
+                                        translationY = -t * 16.dp.toPx()
+                                        scaleX = 1f - 0.18f * t
+                                        scaleY = 1f - 0.18f * t
+                                    },
+                        )
+                    }
+                }
+
+                stickyHeader(key = if (showingSearch) "search_controls" else "browse_controls", contentType = "music_controls") {
+                    Column(
+                        modifier =
+                            Modifier
+                                .bleedHorizontal(LayoutTokens.MusicHeaderHorizontalPadding)
+                                .background(MaterialTheme.colorScheme.background)
+                                .padding(horizontal = LayoutTokens.MusicHeaderHorizontalPadding),
+                    ) {
+                        if (showingSearch) {
+                            val inputReady = active && isTarget && searchTransition.currentState && !searchTransition.isRunning
+                            val fieldTransition =
+                                if (reducedMotion) {
+                                    Modifier
+                                } else {
+                                    with(visibilityScope) {
+                                        val origin = TransformOrigin(0.5f, 0f)
+                                        val enterSpec =
+                                            tween<Float>(
+                                                durationMillis = SEARCH_TRANSITION_MILLIS - SEARCH_REVEAL_DELAY_MILLIS,
+                                                delayMillis = SEARCH_REVEAL_DELAY_MILLIS,
+                                                easing = EaseOutEmphasized,
+                                            )
+                                        val exitSpec = tween<Float>(durationMillis = 145, easing = EaseOutEmphasized)
+                                        Modifier.animateEnterExit(
+                                            enter = fadeIn(enterSpec) + scaleIn(enterSpec, initialScale = 0.88f, transformOrigin = origin),
+                                            exit = fadeOut(exitSpec) + scaleOut(exitSpec, targetScale = 0.90f, transformOrigin = origin),
+                                            label = "musicSearchField",
+                                        )
+                                    }
+                                }
+                            MusicSearchBar(
+                                query = searchQuery,
+                                hint = stringResource(selectedTab.searchHintRes),
+                                requestFocus = inputReady && requestSearchFocus,
+                                inputEnabled = inputReady,
+                                onFocusRequested = { requestSearchFocus = false },
+                                onQueryChange = { if (isSearchMode) searchQuery = it },
+                                onBack = ::exitSearch,
+                                onClear = {
+                                    searchQuery = ""
+                                    applySearchQuery("")
                                 },
-                                onLongClick = { backStack.add(SongMenuRoute(song)) },
-                                modifier =
+                                onSubmit = {
+                                    applySearchQuery(searchQuery.trim())
+                                    dismissKeyboard()
+                                },
+                                modifier = Modifier.padding(top = Spacing.Small).then(fieldTransition),
+                            )
+                            MusicSearchCategories(
+                                selectedTab = selectedTab,
+                                resultLabel = if (filterQuery.isNotEmpty()) stringResource(selectedTab.foundRes, visibleCount) else null,
+                                onSelect = { if (isTarget) selectTab(it) },
+                            )
+                        } else {
+                            val actionsTransition =
+                                if (reducedMotion) {
                                     Modifier
-                                        .animateItem(
-                                            fadeInSpec = itemFadeInSpec,
-                                            placementSpec = itemPlacementSpec,
-                                            fadeOutSpec = ItemFadeOutSpec,
-                                        ).entrance(
-                                            order = minOf(index, ENTRANCE_MAX_ORDER - ENTRANCE_ORDER_ITEM_BASE) + itemEntranceOrderBase,
-                                            play = playItemEntrance,
-                                            replayKey = itemEntranceReplayKey,
-                                        ),
+                                } else {
+                                    with(visibilityScope) {
+                                        Modifier.animateEnterExit(
+                                            enter = fadeIn(tween(durationMillis = 140, delayMillis = 44, easing = EaseOutEmphasized)),
+                                            exit = fadeOut(tween(durationMillis = 112, easing = EaseOutEmphasized)),
+                                            label = "musicSearchActions",
+                                        )
+                                    }
+                                }
+                            MusicBrowseToolbar(
+                                selectedTab = selectedTab,
+                                sortActive = !sortIsDefault,
+                                onSelect = { if (isTarget) selectTab(it) },
+                                onSearch = ::enterSearch,
+                                onSort = ::openSortMenu,
+                                modifier = Modifier.entrance(order = 1, play = playEntrance),
+                                actionsModifier = actionsTransition,
                             )
                         }
                     }
                 }
 
-                MusicBrowserTab.Albums -> {
-                    if (filteredAlbums.isEmpty()) {
-                        item(key = "albums_empty", span = { GridItemSpan(maxLineSpan) }, contentType = "empty") {
-                            MusicEmptyState(
-                                title =
-                                    stringResource(
-                                        if (albums.isEmpty()) {
-                                            R.string.music_no_albums_title
-                                        } else {
-                                            R.string.music_empty_albums_title
-                                        },
-                                    ),
-                                subtitle = stringResource(R.string.music_empty_albums_subtitle),
-                                modifier =
-                                    Modifier
-                                        .animateItem(
-                                            fadeInSpec = itemFadeInSpec,
-                                            placementSpec = null,
-                                            fadeOutSpec = ItemFadeOutSpec,
-                                        ).entrance(
-                                            order = itemEntranceOrderBase,
-                                            play = playItemEntrance,
-                                            replayKey = itemEntranceReplayKey,
+                when (selectedTab) {
+                    MusicBrowserTab.Songs -> {
+                        if (filteredSongs.isEmpty()) {
+                            item(key = "songs_empty", span = { GridItemSpan(maxLineSpan) }, contentType = "empty") {
+                                MusicEmptyState(
+                                    title =
+                                        stringResource(
+                                            if (allSongs.isEmpty()) {
+                                                R.string.music_no_songs_title
+                                            } else {
+                                                R.string.music_empty_songs_title
+                                            },
                                         ),
-                            )
-                        }
-                    } else {
-                        itemsIndexed(
-                            items = filteredAlbums,
-                            key = { _, album -> "album:${album.id}" },
-                            contentType = { _, _ -> "album" },
-                        ) { index, album ->
-                            // 同排两张卡共用一个槽位
-                            val row = index / 2
-                            MusicAlbumCard(
-                                album = album,
-                                onClick = { backStack.add(AlbumDetailRoute(album)) },
-                                modifier =
-                                    Modifier
-                                        .animateItem(
-                                            fadeInSpec = itemFadeInSpec,
-                                            placementSpec = itemPlacementSpec,
-                                            fadeOutSpec = ItemFadeOutSpec,
-                                        ).entrance(
-                                            order = minOf(row, ENTRANCE_MAX_ORDER - ENTRANCE_ORDER_ITEM_BASE) + itemEntranceOrderBase,
-                                            play = playItemEntrance,
-                                            replayKey = itemEntranceReplayKey,
+                                    subtitle =
+                                        stringResource(
+                                            if (allSongs.isEmpty()) {
+                                                R.string.music_no_songs_subtitle
+                                            } else {
+                                                R.string.music_empty_songs_subtitle
+                                            },
                                         ),
-                            )
+                                    actionLabel = stringResource(R.string.scan_local_music).takeIf { allSongs.isEmpty() },
+                                    onActionClick =
+                                        {
+                                            backStack.add(ScannerRoute)
+                                            Unit
+                                        }.takeIf { allSongs.isEmpty() },
+                                    modifier =
+                                        Modifier
+                                            .animateItem(
+                                                fadeInSpec = itemFadeInSpec,
+                                                placementSpec = null,
+                                                fadeOutSpec = ItemFadeOutSpec,
+                                            ).entrance(
+                                                order = itemEntranceOrderBase,
+                                                play = playItemEntrance,
+                                                replayKey = itemEntranceReplayKey,
+                                            ),
+                                )
+                            }
+                        } else {
+                            itemsIndexed(
+                                items = filteredSongs,
+                                key = { _, song -> "song:${song.mediaStoreId}" },
+                                span = { _, _ -> GridItemSpan(maxLineSpan) },
+                                contentType = { _, _ -> "song" },
+                            ) { index, song ->
+                                MusicSongRow(
+                                    song = song,
+                                    isPlaying = playingMediaId == song.mediaStoreId.toString(),
+                                    onClick = {
+                                        if (showingSearch) dismissKeyboard()
+                                        playerViewModel.updatePlaylistWithSongs(
+                                            songs = filteredSongs,
+                                            startSong = song,
+                                            autoStart = true,
+                                        )
+                                    },
+                                    onLongClick = { backStack.add(SongMenuRoute(song)) },
+                                    modifier =
+                                        Modifier
+                                            .animateItem(
+                                                fadeInSpec = itemFadeInSpec,
+                                                placementSpec = itemPlacementSpec,
+                                                fadeOutSpec = ItemFadeOutSpec,
+                                            ).entrance(
+                                                order = minOf(index, ENTRANCE_MAX_ORDER - ENTRANCE_ORDER_ITEM_BASE) + itemEntranceOrderBase,
+                                                play = playItemEntrance,
+                                                replayKey = itemEntranceReplayKey,
+                                            ),
+                                )
+                            }
                         }
                     }
-                }
 
-                MusicBrowserTab.Artists -> {
-                    if (filteredArtists.isEmpty()) {
-                        item(key = "artists_empty", span = { GridItemSpan(maxLineSpan) }, contentType = "empty") {
-                            MusicEmptyState(
-                                title =
-                                    stringResource(
-                                        if (artists.isEmpty()) {
-                                            R.string.music_no_artists_title
-                                        } else {
-                                            R.string.music_empty_artists_title
-                                        },
-                                    ),
-                                subtitle = stringResource(R.string.music_empty_artists_subtitle),
-                                modifier =
-                                    Modifier
-                                        .animateItem(
-                                            fadeInSpec = itemFadeInSpec,
-                                            placementSpec = null,
-                                            fadeOutSpec = ItemFadeOutSpec,
-                                        ).entrance(
-                                            order = itemEntranceOrderBase,
-                                            play = playItemEntrance,
-                                            replayKey = itemEntranceReplayKey,
+                    MusicBrowserTab.Albums -> {
+                        if (filteredAlbums.isEmpty()) {
+                            item(key = "albums_empty", span = { GridItemSpan(maxLineSpan) }, contentType = "empty") {
+                                MusicEmptyState(
+                                    title =
+                                        stringResource(
+                                            if (albums.isEmpty()) {
+                                                R.string.music_no_albums_title
+                                            } else {
+                                                R.string.music_empty_albums_title
+                                            },
                                         ),
-                            )
+                                    subtitle = stringResource(R.string.music_empty_albums_subtitle),
+                                    modifier =
+                                        Modifier
+                                            .animateItem(
+                                                fadeInSpec = itemFadeInSpec,
+                                                placementSpec = null,
+                                                fadeOutSpec = ItemFadeOutSpec,
+                                            ).entrance(
+                                                order = itemEntranceOrderBase,
+                                                play = playItemEntrance,
+                                                replayKey = itemEntranceReplayKey,
+                                            ),
+                                )
+                            }
+                        } else {
+                            itemsIndexed(
+                                items = filteredAlbums,
+                                key = { _, album -> "album:${album.id}" },
+                                contentType = { _, _ -> "album" },
+                            ) { index, album ->
+                                // 同排两张卡共用一个槽位
+                                val row = index / 2
+                                MusicAlbumCard(
+                                    album = album,
+                                    onClick = {
+                                        if (showingSearch) dismissKeyboard()
+                                        backStack.add(AlbumDetailRoute(album))
+                                    },
+                                    modifier =
+                                        Modifier
+                                            .animateItem(
+                                                fadeInSpec = itemFadeInSpec,
+                                                placementSpec = itemPlacementSpec,
+                                                fadeOutSpec = ItemFadeOutSpec,
+                                            ).entrance(
+                                                order = minOf(row, ENTRANCE_MAX_ORDER - ENTRANCE_ORDER_ITEM_BASE) + itemEntranceOrderBase,
+                                                play = playItemEntrance,
+                                                replayKey = itemEntranceReplayKey,
+                                            ),
+                                )
+                            }
                         }
-                    } else {
-                        itemsIndexed(
-                            items = filteredArtists,
-                            key = { _, artist -> "artist:${artist.artistId}" },
-                            span = { _, _ -> GridItemSpan(maxLineSpan) },
-                            contentType = { _, _ -> "artist" },
-                        ) { index, artist ->
-                            MusicArtistRow(
-                                artist = artist,
-                                onClick = { backStack.add(ArtistDetailRoute(artist)) },
-                                modifier =
-                                    Modifier
-                                        .animateItem(
-                                            fadeInSpec = itemFadeInSpec,
-                                            placementSpec = itemPlacementSpec,
-                                            fadeOutSpec = ItemFadeOutSpec,
-                                        ).entrance(
-                                            order = minOf(index, ENTRANCE_MAX_ORDER - ENTRANCE_ORDER_ITEM_BASE) + itemEntranceOrderBase,
-                                            play = playItemEntrance,
-                                            replayKey = itemEntranceReplayKey,
+                    }
+
+                    MusicBrowserTab.Artists -> {
+                        if (filteredArtists.isEmpty()) {
+                            item(key = "artists_empty", span = { GridItemSpan(maxLineSpan) }, contentType = "empty") {
+                                MusicEmptyState(
+                                    title =
+                                        stringResource(
+                                            if (artists.isEmpty()) {
+                                                R.string.music_no_artists_title
+                                            } else {
+                                                R.string.music_empty_artists_title
+                                            },
                                         ),
-                            )
+                                    subtitle = stringResource(R.string.music_empty_artists_subtitle),
+                                    modifier =
+                                        Modifier
+                                            .animateItem(
+                                                fadeInSpec = itemFadeInSpec,
+                                                placementSpec = null,
+                                                fadeOutSpec = ItemFadeOutSpec,
+                                            ).entrance(
+                                                order = itemEntranceOrderBase,
+                                                play = playItemEntrance,
+                                                replayKey = itemEntranceReplayKey,
+                                            ),
+                                )
+                            }
+                        } else {
+                            itemsIndexed(
+                                items = filteredArtists,
+                                key = { _, artist -> "artist:${artist.artistId}" },
+                                span = { _, _ -> GridItemSpan(maxLineSpan) },
+                                contentType = { _, _ -> "artist" },
+                            ) { index, artist ->
+                                MusicArtistRow(
+                                    artist = artist,
+                                    onClick = {
+                                        if (showingSearch) dismissKeyboard()
+                                        backStack.add(ArtistDetailRoute(artist))
+                                    },
+                                    modifier =
+                                        Modifier
+                                            .animateItem(
+                                                fadeInSpec = itemFadeInSpec,
+                                                placementSpec = itemPlacementSpec,
+                                                fadeOutSpec = ItemFadeOutSpec,
+                                            ).entrance(
+                                                order = minOf(index, ENTRANCE_MAX_ORDER - ENTRANCE_ORDER_ITEM_BASE) + itemEntranceOrderBase,
+                                                play = playItemEntrance,
+                                                replayKey = itemEntranceReplayKey,
+                                            ),
+                                )
+                            }
                         }
                     }
                 }
             }
         }
-
-        MusicTopBar(
-            gridState = gridState,
-            onScrollToTop = {
-                scope.launch {
-                    if (gridState.firstVisibleItemIndex > 6) {
-                        gridState.scrollToItem(3)
-                    }
-                    gridState.animateScrollToItem(0)
-                }
-            },
-            modifier = Modifier.align(Alignment.TopStart),
-        )
     }
 }
 
@@ -760,98 +896,6 @@ private fun Modifier.bleedHorizontal(amount: Dp): Modifier =
         }
     }
 
-/** 固定顶栏：随刊头收缩显形，收起后弹出「回到顶部」药丸 */
-@Composable
-private fun MusicTopBar(
-    gridState: LazyGridState,
-    onScrollToTop: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val backgroundColor = MaterialTheme.colorScheme.background
-    // 派生状态放在顶栏作用域，翻转只重组顶栏
-    val solid by remember { derivedStateOf { gridState.firstVisibleItemIndex > 0 } }
-    Box(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .height(statusBarTop + 56.dp)
-                .drawBehind {
-                    drawRect(color = backgroundColor.copy(alpha = mastheadCollapse(gridState)))
-                },
-    ) {
-        // 全页唯一分隔线：顶栏收起后出现
-        if (solid) {
-            HorizontalDivider(
-                modifier = Modifier.align(Alignment.BottomStart),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.14f),
-            )
-        }
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(top = statusBarTop)
-                    .padding(horizontal = LayoutTokens.MusicHeaderHorizontalPadding),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(R.string.music_page_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .graphicsLayer { alpha = mastheadCollapse(gridState) },
-            )
-            AnimatedVisibility(
-                visible = solid,
-                enter =
-                    scaleIn(
-                        animationSpec =
-                            spring(
-                                dampingRatio = Spring.DampingRatioMediumBouncy,
-                                stiffness = Spring.StiffnessMediumLow,
-                            ),
-                        initialScale = ScaleEnterFrom,
-                    ) + fadeIn(tween(durationMillis = 160)),
-                exit =
-                    scaleOut(
-                        animationSpec = tween(durationMillis = 140),
-                        targetScale = ScaleExitTo,
-                    ) + fadeOut(tween(durationMillis = 140)),
-            ) {
-                Row(
-                    modifier =
-                        Modifier
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary)
-                            .clickHighlight(onClick = onScrollToTop)
-                            .padding(horizontal = Spacing.Medium, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.ExtraSmall),
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.ArrowUpward,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.scroll_to_top_hint),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                    )
-                }
-            }
-        }
-    }
-}
-
 /** 刊头 meta 行：文案与决定滚动方向的计数 */
 @Immutable
 private data class MusicMeta(
@@ -859,27 +903,16 @@ private data class MusicMeta(
     val count: Int,
 )
 
-/** 刊头：大标题 + meta 行，搜索时切成「找到 N 首」 */
+/** 刊头：大标题和曲库数量。 */
 @Composable
 private fun MusicMasthead(
     songsCount: Int,
     albumsCount: Int,
     artistsCount: Int,
-    searching: Boolean,
-    tab: MusicBrowserTab,
-    foundCount: Int,
     modifier: Modifier = Modifier,
 ) {
     val summary = stringResource(R.string.music_summary_format, songsCount, albumsCount, artistsCount)
-    val found = stringResource(tab.foundRes, foundCount)
-    val meta =
-        remember(searching, summary, found, foundCount, songsCount, albumsCount, artistsCount) {
-            if (searching) {
-                MusicMeta(text = found, count = foundCount)
-            } else {
-                MusicMeta(text = summary, count = songsCount + albumsCount + artistsCount)
-            }
-        }
+    val meta = MusicMeta(text = summary, count = songsCount + albumsCount + artistsCount)
     Column(modifier = modifier.fillMaxWidth()) {
         Text(
             text = stringResource(R.string.music_page_title),
@@ -916,152 +949,102 @@ private fun MusicMasthead(
     }
 }
 
-/** 分段切换：胶囊轨道 + 弹性滑块，手势与运动复用底栏指示器状态 */
+/** 浏览工具栏：分类文字与搜索、排序共用一行。 */
 @Composable
-private fun MusicSegmentedTabs(
+private fun MusicBrowseToolbar(
+    selectedTab: MusicBrowserTab,
+    sortActive: Boolean,
+    onSelect: (MusicBrowserTab) -> Unit,
+    onSearch: () -> Unit,
+    onSort: (PopupAnchor) -> Unit,
+    modifier: Modifier = Modifier,
+    actionsModifier: Modifier = Modifier,
+) {
+    Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        MusicCategoryTabs(selectedTab, onSelect, Modifier.weight(1f))
+        Row(modifier = actionsModifier, verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onSearch, modifier = Modifier.size(ControlHeight)) {
+                Icon(
+                    imageVector = Icons.Default.Search,
+                    contentDescription = stringResource(R.string.search),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            MusicSortButton(active = sortActive, onClick = onSort)
+        }
+    }
+}
+
+@Composable
+private fun MusicSearchCategories(
+    selectedTab: MusicBrowserTab,
+    resultLabel: String?,
+    onSelect: (MusicBrowserTab) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.Small),
+    ) {
+        MusicCategoryTabs(selectedTab, onSelect, Modifier.weight(1f))
+        if (resultLabel != null) {
+            Text(
+                text = resultLabel,
+                modifier = Modifier.widthIn(max = 112.dp),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.End,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** 当前分类用主题色短下划线标记，可再次点击回到结果列表顶部。 */
+@Composable
+private fun MusicCategoryTabs(
     selectedTab: MusicBrowserTab,
     onSelect: (MusicBrowserTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val tabs = MusicBrowserTab.entries
-    val scope = rememberCoroutineScope()
-    val indicator = remember(scope) { GlassNavigationIndicatorState(selectedTab.ordinal, tabs.size, scope) }
-    val currentSelection by rememberUpdatedState(selectedTab)
-    val onSelection by rememberUpdatedState(onSelect)
-    val reducedMotion = LocalReducedMotion.current
-    val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
-    val density = LocalDensity.current
     val colors = MaterialTheme.colorScheme
-    var bounds by remember { mutableStateOf(IntSize.Zero) }
-    val inset = with(density) { SegmentedInset.toPx() }
-    val segmentWidth = ((bounds.width - 2f * inset) / tabs.size).coerceAtLeast(0f)
-    val interacting = indicator.isInteracting && !reducedMotion
-    val press by animateFloatAsState(
-        targetValue = if (interacting) 1f else 0f,
-        animationSpec =
-            when {
-                reducedMotion -> snap()
-                interacting -> spring(dampingRatio = 0.85f, stiffness = 900f)
-                else -> tween(140)
-            },
-        label = "musicSegmentPress",
-    )
-
-    LaunchedEffect(selectedTab, reducedMotion) { indicator.synchronize(selectedTab.ordinal, reducedMotion) }
-
-    Box(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .height(SegmentedHeight)
-                .clip(CircleShape)
-                .background(colors.surfaceContainerHigh)
-                .selectableGroup()
-                .onSizeChanged { bounds = it }
-                .pointerInput(indicator, segmentWidth, isLtr, reducedMotion) {
-                    if (segmentWidth <= 0f) return@pointerInput
-                    val direction = if (isLtr) 1f else -1f
-                    val lastIndex = tabs.lastIndex
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        val tracker = VelocityTracker()
-                        tracker.addPosition(down.uptimeMillis, down.position)
-                        indicator.press()
-                        try {
-                            val dragStart =
-                                awaitHorizontalTouchSlopOrCancellation(down.id) { change, overSlop ->
-                                    // 从滑块当前位置起步跟手
-                                    indicator.beginDrag()
-                                    tracker.addPosition(change.uptimeMillis, change.position)
-                                    indicator.dragBy(direction * overSlop / segmentWidth, 0f)
-                                    change.consume()
-                                }
-                            if (dragStart != null) {
-                                val completed =
-                                    horizontalDrag(dragStart.id) { change ->
-                                        tracker.addPosition(change.uptimeMillis, change.position)
-                                        indicator.dragBy(
-                                            direction * change.positionChange().x / segmentWidth,
-                                            direction * tracker.calculateVelocity().x / segmentWidth,
-                                        )
-                                        change.consume()
-                                    }
-                                val target =
-                                    if (completed) {
-                                        tabs[indicator.nearestIndex().coerceIn(0, lastIndex)]
-                                    } else {
-                                        currentSelection
-                                    }
-                                indicator.animateTo(target.ordinal, reducedMotion)
-                                if (completed && target != currentSelection) onSelection(target)
-                            }
-                        } finally {
-                            indicator.release()
-                            if (indicator.isDragging) indicator.animateTo(currentSelection.ordinal, reducedMotion)
-                        }
-                    }
-                },
+    Row(
+        modifier = modifier.selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.Small),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        // 滑块在文字下层，位置在图层阶段读取
-        if (bounds.width > 0 && bounds.height > 0 && segmentWidth > 0f) {
-            val thumbHeight = (bounds.height - 2f * inset).coerceAtLeast(1f)
+        MusicBrowserTab.entries.forEach { tab ->
+            val selected = selectedTab == tab
             Box(
                 modifier =
                     Modifier
-                        .size(with(density) { segmentWidth.toDp() }, with(density) { thumbHeight.toDp() })
-                        .graphicsLayer {
-                            val stretch = (abs(indicator.velocity) / 6f).coerceIn(0f, 1f) * press
-                            scaleX = 1f + 0.03f * press + 0.02f * stretch
-                            scaleY = 1f + 0.05f * press - 0.02f * stretch
-                            translationX =
-                                if (isLtr) {
-                                    inset + indicator.position * segmentWidth
-                                } else {
-                                    bounds.width - inset - (indicator.position + 1f) * segmentWidth
-                                }
-                            translationY = inset
-                        }.clip(CircleShape)
-                        .background(colors.primaryContainer)
-                        .clearAndSetSemantics {},
-            )
-        }
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(SegmentedInset),
-        ) {
-            tabs.forEach { tab ->
-                val selected = tab == selectedTab
-                val labelColor by animateColorAsState(
-                    targetValue = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
-                    animationSpec = tween(durationMillis = 200, easing = EaseOutEmphasized),
-                    label = "musicSegmentLabel",
+                        .weight(1f, fill = false)
+                        .widthIn(min = ControlHeight)
+                        .heightIn(min = ControlHeight)
+                        .clip(Shapes.MediumCornerBasedShape)
+                        .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(tab) })
+                        .padding(horizontal = Spacing.ExtraSmall),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stringResource(tab.titleRes),
+                    modifier = Modifier.padding(bottom = Spacing.ExtraSmall),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (selected) colors.primary else colors.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                Box(
-                    modifier =
+                if (selected) {
+                    Box(
                         Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .selectable(
-                                selected = selected,
-                                role = Role.Tab,
-                                interactionSource = null,
-                                indication = null,
-                                onClick = {
-                                    indicator.animateTo(tab.ordinal, reducedMotion)
-                                    if (tab != currentSelection) onSelection(tab)
-                                },
-                            ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = stringResource(tab.titleRes),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = labelColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = Spacing.ExtraSmall)
+                            .size(width = 18.dp, height = 2.dp)
+                            .background(colors.primary, CircleShape),
                     )
                 }
             }
@@ -1069,81 +1052,79 @@ private fun MusicSegmentedTabs(
     }
 }
 
-/** 搜索胶囊：占位随分段淡切，有输入时浮出清除键 */
+/** 搜索输入独占一行，返回和清除直接放在输入框两端。 */
 @Composable
-private fun MusicSearchPill(
+private fun MusicSearchBar(
     query: String,
     hint: String,
+    requestFocus: Boolean,
+    inputEnabled: Boolean,
+    onFocusRequested: () -> Unit,
     onQueryChange: (String) -> Unit,
+    onBack: () -> Unit,
     onClear: () -> Unit,
     onSubmit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val focusRequester = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val colors = MaterialTheme.colorScheme
+    LaunchedEffect(requestFocus) {
+        if (requestFocus) {
+            focusRequester.requestFocus()
+            keyboardController?.show()
+            onFocusRequested()
+        }
+    }
+
     Row(
         modifier =
             modifier
-                .height(ControlHeight)
+                .fillMaxWidth()
+                .heightIn(min = ControlHeight)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                .padding(start = Spacing.Large, end = Spacing.ExtraSmall),
+                .background(colors.surfaceContainerHigh),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            imageVector = Icons.Default.Search,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp),
-        )
-        Spacer(Modifier.width(Spacing.Small))
+        IconButton(onClick = onBack, modifier = Modifier.size(ControlHeight)) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = stringResource(R.string.close_search_cd),
+                tint = colors.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+        }
         AnimatedCursorTextField(
             value = query,
             onValueChange = onQueryChange,
-            modifier = Modifier.weight(1f),
-            textStyle =
-                MaterialTheme.typography.bodyMedium.copy(
-                    color = MaterialTheme.colorScheme.onSurface,
-                ),
-            cursorColor = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.weight(1f).padding(vertical = Spacing.Small),
+            enabled = inputEnabled,
+            textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.onSurface),
+            cursorColor = colors.primary,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             onImeAction = onSubmit,
+            focusRequester = focusRequester,
             placeholder = {
-                AnimatedContent(
-                    targetState = hint,
-                    transitionSpec = {
-                        fadeIn(tween(durationMillis = 180, easing = EaseOutEmphasized)) togetherWith
-                            fadeOut(tween(durationMillis = 120))
-                    },
-                    label = "musicSearchHint",
-                ) { text ->
-                    Text(
-                        text = text,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                        maxLines = 1,
-                    )
-                }
+                Text(
+                    text = hint,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             },
         )
-        AnimatedContent(
-            targetState = query.isNotBlank(),
-            transitionSpec = { materialSharedAxisZ(forward = true) },
-            label = "musicSearchClear",
-        ) { hasKeyword ->
-            if (hasKeyword) {
-                IconButton(
-                    onClick = onClear,
-                    modifier = Modifier.size(40.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Clear,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            } else {
-                Spacer(Modifier.size(40.dp))
+        if (query.isNotEmpty()) {
+            IconButton(onClick = onClear, enabled = inputEnabled, modifier = Modifier.size(ControlHeight)) {
+                Icon(
+                    imageVector = Icons.Default.Clear,
+                    contentDescription = stringResource(R.string.clear_input),
+                    tint = colors.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
             }
+        } else {
+            Spacer(Modifier.width(Spacing.Large))
         }
     }
 }
@@ -1181,9 +1162,9 @@ private fun MusicSortButton(
                             height = coords.size.height.toFloat(),
                         )
                 }.clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .clickHighlight(
                     onClickLabel = label,
+                    role = Role.Button,
                     onClick = { anchor?.let(onClick) },
                 ),
         contentAlignment = Alignment.Center,
