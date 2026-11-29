@@ -260,6 +260,7 @@ object AppModule {
                 ListeningStatsViewModel(
                     historyRepository = get<PlayHistoryUseCases>(),
                     songRepository = get<SongUseCases>(),
+                    savedStateHandle = get(),
                 )
             }
 

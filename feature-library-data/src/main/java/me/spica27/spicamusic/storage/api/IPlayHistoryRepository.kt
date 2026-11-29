@@ -1,6 +1,7 @@
 package me.spica27.spicamusic.storage.api
 
 import kotlinx.coroutines.flow.Flow
+import me.spica27.spicamusic.common.entity.AudioSourceFormat
 import me.spica27.spicamusic.common.entity.PlayHistory
 import me.spica27.spicamusic.common.entity.PlayStats
 import me.spica27.spicamusic.common.entity.TopSong
@@ -29,7 +30,7 @@ interface IPlayHistoryRepository {
     /**
      * 添加播放记录（完整对象）
      */
-    suspend fun addPlayHistory(item: PlayHistory)
+    suspend fun addPlayHistory(item: PlayHistory, audioFormat: AudioSourceFormat = AudioSourceFormat())
 
     /**
      * 清空播放历史
@@ -71,4 +72,11 @@ interface IPlayHistoryRepository {
      * 指定时间范围内时长最长的歌曲（按时长排序）
      */
     suspend fun getTopSongsByDurationInRange(from: Long, to: Long, limit: Int = 50): List<TopSong>
+
+    fun observeListeningStats(
+        range: ListeningDateRange,
+        allTime: Boolean = false,
+        currentComparison: ListeningDateRange? = null,
+        previousComparison: ListeningDateRange? = null,
+    ): Flow<ListeningStats>
 }

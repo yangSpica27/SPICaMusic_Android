@@ -28,6 +28,7 @@ fun Song.toMediaItem(): MediaItem =
                     putLong("mediaStoreId", mediaStoreId)
                     putString("path", path)
                     putLong("size", size)
+                    putString("mimeType", mimeType)
                     putInt("sampleRate", sampleRate)
                     putInt("bitRate", bitRate)
                     putInt("channels", channels)

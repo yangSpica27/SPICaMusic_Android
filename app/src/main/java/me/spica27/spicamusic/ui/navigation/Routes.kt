@@ -64,6 +64,9 @@ data object PlaylistCreatorRoute : ScreenRoute
 data object SearchRoute : ScreenRoute
 
 @Serializable
+data object ListeningStatsRoute : ScreenRoute
+
+@Serializable
 data object SettingsRoute : ScreenRoute
 
 @Serializable

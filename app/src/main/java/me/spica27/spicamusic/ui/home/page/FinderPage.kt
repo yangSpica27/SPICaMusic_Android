@@ -86,6 +86,7 @@ import me.spica27.spicamusic.common.entity.PlayStats
 import me.spica27.spicamusic.common.entity.Song
 import me.spica27.spicamusic.ui.home.HomePage
 import me.spica27.spicamusic.ui.home.HomeViewModel
+import me.spica27.spicamusic.ui.navigation.ListeningStatsRoute
 import me.spica27.spicamusic.ui.navigation.LocalBackStack
 import me.spica27.spicamusic.ui.navigation.ScannerRoute
 import me.spica27.spicamusic.ui.navigation.SearchRoute
@@ -153,7 +154,6 @@ fun FinderPage(bottomContentPadding: Dp = 0.dp) {
 
     val listState = rememberLazyListState()
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val showStats = (weeklyStats?.totalPlayedDuration ?: 0L) > 0L
 
     Box(
         modifier =
@@ -268,19 +268,12 @@ fun FinderPage(bottomContentPadding: Dp = 0.dp) {
                 }
             }
 
-            if (showStats) {
-                item(key = "weekly_stats", contentType = "stats") {
-                    WeeklyStatsStrip(
-                        stats = weeklyStats ?: return@item,
-                        modifier =
-                            Modifier
-                                .animateItem(
-                                    fadeInSpec = ListItemFadeInSpec,
-                                    placementSpec = null,
-                                    fadeOutSpec = ListItemFadeOutSpec,
-                                ).entrance(order = 4, play = playEntrance),
-                    )
-                }
+            item(key = "weekly_stats", contentType = "stats") {
+                WeeklyStatsStrip(
+                    stats = weeklyStats,
+                    onClick = { backStack.add(ListeningStatsRoute) },
+                    modifier = Modifier.entrance(order = 4, play = playEntrance),
+                )
             }
 
             // 导航性质的快捷入口沉底为页尾分区，不参与入场编舞
@@ -850,10 +843,11 @@ private fun FinderActionPill(
     }
 }
 
-/** 本周统计条：眉题 + 三格明细，纯展示不可点击 */
+/** 本周统计条，同时是听歌统计的入口。 */
 @Composable
 private fun WeeklyStatsStrip(
-    stats: PlayStats,
+    stats: PlayStats?,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val hoursMinutesFmt = stringResource(R.string.hours_minutes)
@@ -866,15 +860,37 @@ private fun WeeklyStatsStrip(
                 .padding(horizontal = LayoutTokens.MusicHeaderHorizontalPadding)
                 .clip(Shapes.ExtraLargeCornerBasedShape)
                 .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                .clickHighlight(onClickLabel = stringResource(R.string.listening_stats), onClick = onClick)
                 .padding(Spacing.Large),
         verticalArrangement = Arrangement.spacedBy(Spacing.Medium),
     ) {
-        Text(
-            text = stringResource(R.string.weekly_listening_overview),
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = stringResource(R.string.weekly_listening_overview),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+        if (stats == null || stats.playEventCount == 0L) {
+            Text(
+                text = stringResource(R.string.listening_stats_view_details),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            return@Column
+        }
         Row(modifier = Modifier.fillMaxWidth()) {
             StatCell(
                 value =
@@ -889,7 +905,7 @@ private fun WeeklyStatsStrip(
             )
             StatCell(
                 value = "${stats.playEventCount}",
-                label = stringResource(R.string.play_count),
+                label = stringResource(R.string.listening_stats_play_records),
                 modifier = Modifier.weight(1f),
             )
             StatCell(
@@ -1063,6 +1079,7 @@ private fun formatPlayDuration(
     val hours = TimeUnit.MILLISECONDS.toHours(durationMs)
     val minutes = TimeUnit.MILLISECONDS.toMinutes(durationMs) % 60
     return when {
+        durationMs <= 0L -> minutesFormat.format(0)
         hours > 0 -> hoursMinutesFormat.format(hours, minutes)
         minutes > 0 -> minutesFormat.format(minutes)
         else -> lessThan1Min

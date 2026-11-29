@@ -24,6 +24,7 @@ import me.spica27.spicamusic.ui.dialog.TextInputDialogContent
 import me.spica27.spicamusic.ui.favorite.FavoriteScreen
 import me.spica27.spicamusic.ui.home.HomeScreen
 import me.spica27.spicamusic.ui.ignoredsongs.IgnoredSongsScreen
+import me.spica27.spicamusic.ui.listeningstats.ListeningStatsScreen
 import me.spica27.spicamusic.ui.player.SleepTimerDialogContent
 import me.spica27.spicamusic.ui.player.scene.CurrentListDialogContent
 import me.spica27.spicamusic.ui.playlist.AllPlaylistsScreen
@@ -69,6 +70,7 @@ fun appEntryProvider(): (Route) -> NavEntry<Route> =
                 is AllPlaylistsRoute -> NavEntry(key) { AllPlaylistsScreen() }
                 is PlaylistCreatorRoute -> NavEntry(key) { PlaylistCreatorScreen() }
                 is SearchRoute -> NavEntry(key) { SearchScreen() }
+                is ListeningStatsRoute -> NavEntry(key) { ListeningStatsScreen() }
                 is SettingsRoute -> NavEntry(key) { SettingsScreen() }
                 is AboutRoute -> NavEntry(key) { AboutScreen() }
                 is AppLicenseRoute -> NavEntry(key) { AppLicenseScreen() }

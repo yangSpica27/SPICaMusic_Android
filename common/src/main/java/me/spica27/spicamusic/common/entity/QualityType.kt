@@ -37,13 +37,25 @@ enum class QualityType {
  * 3. 有损压缩按比特率分级
  * 4. 区分 DTS 有损/无损变体
  */
-fun Song.getQualityType(): QualityType {
-    val format = this.codec.lowercase()
-    val bitrate = this.bitRate
-    val sampleRate = this.sampleRate
-    val channels = this.channels
-    val bitDepth = this.digit
-    
+fun Song.getQualityType(): QualityType = classifyQuality(codec.lowercase(), bitRate, sampleRate, channels, digit)
+
+fun AudioSourceFormat.getQualityType(): QualityType {
+    val format = when (val normalized = codec.lowercase().replace("-", "")) {
+        "pcm" -> "wav"
+        "vorbis" -> "ogg"
+        else -> normalized
+    }
+    if (channels > 2 && format in setOf("ape", "wav", "aiff")) return QualityType.FLAC_SURROUND
+    return classifyQuality(format, bitRate, sampleRate, channels, bitDepth)
+}
+
+private fun classifyQuality(
+    format: String,
+    bitrate: Int,
+    sampleRate: Int,
+    channels: Int,
+    bitDepth: Int,
+): QualityType {
     // 环绕声格式（channels > 2）
     if (channels > 2) {
         return when (format) {

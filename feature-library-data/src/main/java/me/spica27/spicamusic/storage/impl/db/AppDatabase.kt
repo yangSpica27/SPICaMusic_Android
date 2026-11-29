@@ -19,6 +19,7 @@ import me.spica27.spicamusic.storage.impl.entity.ArtistEntity
 import me.spica27.spicamusic.storage.impl.entity.ExtraInfoEntity
 import me.spica27.spicamusic.storage.impl.entity.LegacySongCarryOverEntity
 import me.spica27.spicamusic.storage.impl.entity.LibraryStateEntity
+import me.spica27.spicamusic.storage.impl.entity.ListeningDailyStatEntity
 import me.spica27.spicamusic.storage.impl.entity.PlayHistoryEntity
 import me.spica27.spicamusic.storage.impl.entity.PlaylistEntity
 import me.spica27.spicamusic.storage.impl.entity.PlaylistSongCrossRefEntity
@@ -37,8 +38,9 @@ import me.spica27.spicamusic.storage.impl.entity.TransferReceiptEntity
         TransferIdentityEntity::class, TransferReceiptEntity::class,
         ArtistEntity::class, SongArtistEntity::class, AlbumArtistEntity::class,
         LibraryStateEntity::class, LegacySongCarryOverEntity::class,
+        ListeningDailyStatEntity::class,
     ],
-    version = 23,
+    version = 24,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -61,6 +63,32 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun transferDao(): TransferDao
 
     companion object {
+        /** v23 → v24: 从留存明细回填按日统计。已裁剪明细的累计仍由 SongPlayStat 提供。 */
+        val MIGRATION_23_24 =
+            object : Migration(23, 24) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        """
+                        CREATE TABLE IF NOT EXISTS `ListeningDailyStat` (
+                            `day` INTEGER NOT NULL, `mediaId` INTEGER NOT NULL, `format` TEXT NOT NULL,
+                            `playedDuration` INTEGER NOT NULL, `playCount` INTEGER NOT NULL,
+                            PRIMARY KEY(`day`, `mediaId`, `format`)
+                        )
+                        """.trimIndent(),
+                    )
+                    db.execSQL("CREATE INDEX IF NOT EXISTS `index_ListeningDailyStat_mediaId` ON `ListeningDailyStat` (`mediaId`)")
+                    // 旧事件只有结算时间，按迁移时的本地日期归档。
+                    db.execSQL(
+                        """
+                        INSERT INTO ListeningDailyStat (day, mediaId, format, playedDuration, playCount)
+                        SELECT CAST(strftime('%s', date(time / 1000, 'unixepoch', 'localtime')) AS INTEGER) / 86400 AS day,
+                               mediaId, '', SUM(playedDuration), COUNT(*)
+                        FROM PlayHistory GROUP BY day, mediaId
+                        """.trimIndent(),
+                    )
+                }
+            }
+
         /**
          * v22 -> v23: 曲库按 TagLib 标签自建艺人与专辑。
          * 歌曲表与系统专辑缓存直接丢弃，启动后重新扫描；喜欢 / 导入标记按 MediaStore ID 暂存，

@@ -25,6 +25,7 @@ import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import me.spica27.spicamusic.common.entity.AudioSourceFormat
 import me.spica27.spicamusic.common.entity.PlayHistory
 import me.spica27.spicamusic.dsp.SpicaDspAudioSink
 import me.spica27.spicamusic.dsp.NativeDspEngine
@@ -38,6 +39,8 @@ import me.spica27.spicamusic.player.api.normalizedRemovalIndices
 import me.spica27.spicamusic.player.impl.dsp.NativeFftProcessor
 import me.spica27.spicamusic.player.impl.utils.MediaLibrary
 import me.spica27.spicamusic.player.impl.utils.PlayerKVUtils
+import me.spica27.spicamusic.player.impl.utils.audioSourceFormat
+import me.spica27.spicamusic.player.impl.utils.selectedAudioFormat
 import me.spica27.spicamusic.player.impl.utils.toMediaItem
 import me.spica27.spicamusic.storage.api.IPlayHistoryRepository
 import org.koin.android.ext.koin.androidApplication
@@ -46,6 +49,7 @@ import org.koin.java.KoinJavaComponent.getKoin
 import timber.log.Timber
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * 音乐播放器控制类
@@ -128,6 +132,7 @@ class SpicaPlayer(
 
     // 记录当前播放会话的开始信息，用于计算 playedDuration
     private var playSessionMediaId: String? = null
+    private var playSessionAudioFormat = AudioSourceFormat()
     private var isRecordingPlay: Boolean = false
     private val playbackDurationTracker = PlaybackDurationTracker()
 
@@ -528,13 +533,7 @@ class SpicaPlayer(
                         source = "",
                         extra = extra,
                     )
-                    launch(Dispatchers.IO) {
-                        try {
-                            playHistoryRepository.addPlayHistory(ph)
-                        } catch (e: Exception) {
-                            Timber.e(e)
-                        }
-                    }
+                    savePlayHistory(ph)
                 }
             }
             clearPlaySession()
@@ -605,13 +604,7 @@ class SpicaPlayer(
                     source = "",
                     extra = extra,
                 )
-                launch(Dispatchers.IO) {
-                    try {
-                        playHistoryRepository.addPlayHistory(ph)
-                    } catch (e: Exception) {
-                        Timber.e(e)
-                    }
-                }
+                savePlayHistory(ph)
             }
         }
 
@@ -652,6 +645,9 @@ class SpicaPlayer(
         positionMs: Long,
     ) {
         playSessionMediaId = mediaId
+        playSessionAudioFormat =
+            browserInstance?.currentMediaItem?.takeIf { it.mediaId == mediaId }?.audioSourceFormat()
+                ?: AudioSourceFormat()
         playbackDurationTracker.beginSession(
             positionMs = positionMs,
             nowMs = SystemClock.elapsedRealtime(),
@@ -663,6 +659,30 @@ class SpicaPlayer(
         playbackDurationTracker.clear()
         isRecordingPlay = false
         playSessionMediaId = null
+        playSessionAudioFormat = AudioSourceFormat()
+    }
+
+    override fun onEvents(player: Player, events: Player.Events) {
+        if (!events.containsAny(Player.EVENT_TRACKS_CHANGED, Player.EVENT_IS_PLAYING_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION)) return
+        val mediaId = playSessionMediaId ?: return
+        val mediaItem = player.currentMediaItem?.takeIf { it.mediaId == mediaId } ?: return
+        // 同批事件处理完成后读取选中音轨，避免切歌时把下一曲的规格写给上一曲。
+        player.currentTracks.selectedAudioFormat()?.let { format ->
+            playSessionAudioFormat = format.audioSourceFormat(mediaItem.audioSourceFormat())
+        }
+    }
+
+    private fun savePlayHistory(history: PlayHistory) {
+        val audioFormat = playSessionAudioFormat
+        launch(Dispatchers.IO) {
+            try {
+                playHistoryRepository.addPlayHistory(history, audioFormat)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.e(e)
+            }
+        }
     }
 
     override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {

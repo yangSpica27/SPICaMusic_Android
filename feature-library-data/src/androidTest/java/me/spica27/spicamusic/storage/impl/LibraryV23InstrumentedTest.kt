@@ -12,6 +12,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import me.spica27.spicamusic.common.entity.ArtistKind
 import me.spica27.spicamusic.common.entity.ArtistRole
+import me.spica27.spicamusic.common.entity.AudioSourceFormat
+import me.spica27.spicamusic.common.entity.PlayHistory
+import me.spica27.spicamusic.storage.api.ListeningDateRange
 import me.spica27.spicamusic.storage.impl.db.AppDatabase
 import me.spica27.spicamusic.storage.impl.entity.PlaylistEntity
 import me.spica27.spicamusic.storage.impl.entity.PlaylistSongCrossRefEntity
@@ -19,6 +22,7 @@ import me.spica27.spicamusic.storage.impl.entity.SongEntity
 import me.spica27.spicamusic.storage.impl.entity.TagStatus
 import me.spica27.spicamusic.storage.impl.index.IndexPolicy
 import me.spica27.spicamusic.storage.impl.index.TagJson
+import me.spica27.spicamusic.storage.impl.repository.PlayHistoryRepositoryImpl
 import me.spica27.spicamusic.storage.impl.scanner.AndroidIndexText
 import me.spica27.spicamusic.storage.impl.scanner.ExtractedTags
 import me.spica27.spicamusic.storage.impl.scanner.LibraryWriter
@@ -37,6 +41,9 @@ import org.junit.runner.RunWith
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.UUID
 
 /** v23 曲库：迁移、重建收尾、关系重建与查询在 Android SQLite 上的行为 */
@@ -76,6 +83,38 @@ class LibraryV23InstrumentedTest {
             assertEquals(1, count(db, "extra_info"))
             assertEquals(1, count(db, "SongPlayStat"))
             assertEquals(1, count(db, "PlayHistory"))
+        }
+
+    @Test
+    fun listeningStatsBackfillsRetainedEventsAndSurvivesPruning() =
+        runBlocking {
+            val db = migratedFromV22()
+            val repository = PlayHistoryRepositoryImpl(db.playHistoryDao(), db)
+            val legacyDay = Instant.ofEpochMilli(1L).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay()
+            val today = LocalDate.now().toEpochDay()
+            val range = ListeningDateRange(legacyDay, today + 1)
+            val initial = repository.observeListeningStats(range, allTime = true).first()
+            assertEquals(7L, initial.totals.playEventCount)
+            assertEquals(70_000L, initial.totals.totalPlayedDuration)
+            assertEquals(40_000L, initial.days.single().playedDuration)
+            assertEquals(legacyDay, initial.earliestAvailableDay)
+            assertTrue(initial.hasIncompleteHistory)
+
+            val format = AudioSourceFormat("FLAC", 96_000, 24, 2)
+            repeat(2) { repository.addPlayHistory(PlayHistory(songId = 103L, playedDuration = 10_000L), format) }
+            repository.pruneHistory()
+
+            assertEquals(2, count(db, "PlayHistory"))
+            val afterPrune = repository.observeListeningStats(range, allTime = true).first()
+            assertEquals(9L, afterPrune.totals.playEventCount)
+            assertEquals(90_000L, afterPrune.totals.totalPlayedDuration)
+            assertEquals(listOf(40_000L, 20_000L), afterPrune.days.map { it.playedDuration })
+            assertEquals(20_000L, afterPrune.formats.single { it.format == format }.playedDuration)
+
+            repository.deletePlayHistory(103L)
+            assertEquals(0, count(db, "PlayHistory"))
+            assertEquals(0, count(db, "SongPlayStat"))
+            assertEquals(0, count(db, "ListeningDailyStat"))
         }
 
     @Test
@@ -364,7 +403,7 @@ class LibraryV23InstrumentedTest {
             buildList { while (cursor.moveToNext()) add(read(cursor)) }
         }
 
-    /** 按 22.json 建出 v22 数据库并写入样本数据，再由 Room 执行迁移并校验 v23 结构 */
+    /** 按 22.json 建出 v22 数据库并写入样本数据，再由 Room 迁移到当前版本。 */
     private fun migratedFromV22(): AppDatabase {
         val name = "v22-${UUID.randomUUID()}.db".also(names::add)
         val schema =
@@ -403,8 +442,8 @@ class LibraryV23InstrumentedTest {
             }
             raw.execSQL("INSERT INTO PlaylistSongCrossRef (playlistId, mediaId, insertTime, sortOrder) VALUES (2, 102, 0, 100)")
             raw.execSQL("INSERT INTO extra_info (mediaId, lyrics, cover, delay, lyricSourceName, sourceType, isManual, sourceUri) VALUES (102, '[00:01]x', '', 0, '', 'ONLINE', 1, '')")
-            raw.execSQL("INSERT INTO PlayHistory (mediaId, title, artist, album, duration, playedDuration, position, actionType, contextType, contextId, sessionId, deviceId, source, isCompleted, extra, time) VALUES (103, 't', 'a', 'al', 0, 0, 0, 0, '', 0, '', '', '', 0, '', 1)")
-            raw.execSQL("INSERT INTO SongPlayStat (mediaId, playCount, totalPlayedDuration, completedCount, lastPlayedTime, firstPlayedTime) VALUES (103, 7, 0, 0, 0, 0)")
+            raw.execSQL("INSERT INTO PlayHistory (mediaId, title, artist, album, duration, playedDuration, position, actionType, contextType, contextId, sessionId, deviceId, source, isCompleted, extra, time) VALUES (103, 't', 'a', 'al', 50000, 40000, 0, 0, '', 0, '', '', '', 0, '', 1)")
+            raw.execSQL("INSERT INTO SongPlayStat (mediaId, playCount, totalPlayedDuration, completedCount, lastPlayedTime, firstPlayedTime) VALUES (103, 7, 70000, 0, 0, 0)")
             raw.execSQL("INSERT INTO TransferIdentity (kind, stableId, localId, sourcesJson) VALUES ('track', 'tA', 1, '[]')")
             raw.execSQL("INSERT INTO TransferIdentity (kind, stableId, localId, sourcesJson) VALUES ('imported_track', 'tB', 4, '[]')")
             raw.execSQL("INSERT INTO TransferIdentity (kind, stableId, localId, sourcesJson) VALUES ('playlist', 'pA', 1, '[]')")
@@ -413,10 +452,10 @@ class LibraryV23InstrumentedTest {
         val db =
             Room
                 .databaseBuilder(context, AppDatabase::class.java, name)
-                .addMigrations(AppDatabase.MIGRATION_22_23)
+                .addMigrations(AppDatabase.MIGRATION_22_23, AppDatabase.MIGRATION_23_24)
                 .build()
                 .also(databases::add)
-        // 打开即执行迁移；结构与 v23 Entity 不一致时 Room 在这里抛异常
+        // 打开即执行迁移和结构校验。
         db.openHelper.writableDatabase
         return db
     }

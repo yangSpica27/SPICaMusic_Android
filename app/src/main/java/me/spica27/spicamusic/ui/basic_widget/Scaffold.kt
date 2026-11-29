@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -78,6 +79,7 @@ fun LargeTitleScaffold(
                         Text(
                             title,
                             style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier =
@@ -101,6 +103,7 @@ fun LargeTitleScaffold(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.headlineLarge,
+                    fontWeight = FontWeight.Bold,
                     overflow = TextOverflow.Ellipsis,
                     modifier =
                         Modifier
@@ -132,7 +135,8 @@ fun LargeTitleScaffold(
                                 }
                             }.graphicsLayer {
                                 alpha = 1f - topBarState.collapsedFraction
-                            }.padding(horizontal = Spacing.Large),
+                            }.padding(horizontal = Spacing.Large)
+                            .padding(bottom = Spacing.Medium),
                 )
             }
         },
