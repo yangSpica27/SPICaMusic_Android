@@ -9,14 +9,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.ExperimentalHazeApi
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazePerformanceMode
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.glass.GlassStyle
-import dev.chrisbanes.haze.glass.RefractionProfile
+import dev.chrisbanes.haze.glass.OpticalSizeValue
 import dev.chrisbanes.haze.glass.hazeGlass
 import me.spica27.spicamusic.ui.theme.Spacing
 
@@ -47,18 +46,10 @@ internal fun Modifier.playerBarSurface(
         remember(containerColor, shape) {
             GlassStyle.clear.then {
                 shape(shape)
-                optics(
-                    refractionStrength = 0.3f,
-                    refractionHeightFraction = 0.35f,
-                    refractionDisplacement = 4.dp,
-                    refractionProfile = RefractionProfile.Edge(10.dp),
-                    blurRadius = 18.dp,
-                )
-                backgroundColor(containerColor.copy(alpha = 0.12f))
-                tint(containerColor.copy(alpha = if (containerColor.luminance() < 0.5f) 0.52f else 0.40f))
-                specularIntensity(0.4f)
-                edgeShadow(Color.Black.copy(alpha = 0.08f))
                 lightPosition(Alignment.TopStart)
+                optics { copy(blurRadius = OpticalSizeValue.Fixed(18.dp)) }
+                backgroundColor(containerColor.copy(alpha = 0.16f))
+                tint(containerColor.copy(alpha = 0.28f))
             }
         }
     return clipped.hazeGlass(

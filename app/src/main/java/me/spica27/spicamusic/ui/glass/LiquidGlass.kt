@@ -24,6 +24,7 @@ import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.HazeColorEffect
 import dev.chrisbanes.haze.blur.hazeBlur
 import dev.chrisbanes.haze.glass.GlassStyle
+import dev.chrisbanes.haze.glass.OpticalSizeValue
 import dev.chrisbanes.haze.glass.hazeGlass
 import dev.chrisbanes.haze.glass.material3.material3
 import dev.chrisbanes.haze.hazeSource
@@ -66,12 +67,7 @@ fun Modifier.liquidGlass(
         return clip(shape).backgroundFallback(fallbackColor)
     }
 
-    if ((
-            variant == LiquidGlassVariant.Dialog ||
-                variant == LiquidGlassVariant.PopupMenu
-        ) &&
-        shape is RoundedCornerShape
-    ) {
+    if (variant == LiquidGlassVariant.Dialog && shape is RoundedCornerShape) {
         val baseStyle =
             GlassStyle.clear.material3(
                 containerColor = fallbackColor,
@@ -82,9 +78,7 @@ fun Modifier.liquidGlass(
                 baseStyle.then {
                     shape(shape)
                     lightPosition(Alignment.TopStart)
-                    optics(
-                        blurRadius = 24.dp,
-                    )
+                    optics { copy(blurRadius = OpticalSizeValue.Fixed(24.dp)) }
                 }
             }
         // 形状同时用于裁剪和折射边界；只处理背景，子内容保持清晰。
@@ -123,23 +117,23 @@ private fun liquidBlurStyle(
         when (variant) {
             LiquidGlassVariant.TopBar -> MaterialTheme.colorScheme.surfaceContainer
             LiquidGlassVariant.PlayButton -> MaterialTheme.colorScheme.primary
-            LiquidGlassVariant.Dialog,
-            LiquidGlassVariant.PopupMenu,
-            -> MaterialTheme.colorScheme.surface
+            LiquidGlassVariant.Dialog -> MaterialTheme.colorScheme.surface
+            LiquidGlassVariant.PopupMenu ->
+                if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Color(0xFF262626) else Color(0xFFEEEEEE)
         }
     val blurRadius =
         when (variant) {
             LiquidGlassVariant.TopBar -> 18.dp
             LiquidGlassVariant.PlayButton -> 24.dp
             LiquidGlassVariant.Dialog -> 32.dp
-            LiquidGlassVariant.PopupMenu -> 26.dp
+            LiquidGlassVariant.PopupMenu -> 24.dp
         }
     val tintAlpha =
         when (variant) {
             LiquidGlassVariant.TopBar -> 0.32f
             LiquidGlassVariant.PlayButton -> 0.22f
             LiquidGlassVariant.Dialog -> 0.55f
-            LiquidGlassVariant.PopupMenu -> 0.50f
+            LiquidGlassVariant.PopupMenu -> 0.80f
         }
     val fallbackAlpha =
         when (variant) {
@@ -151,9 +145,8 @@ private fun liquidBlurStyle(
         }
     val saturation =
         when (variant) {
-            LiquidGlassVariant.Dialog,
-            LiquidGlassVariant.PopupMenu,
-            -> 1.15f
+            LiquidGlassVariant.Dialog -> 1.15f
+            LiquidGlassVariant.PopupMenu -> 1f
             else -> 1.08f
         }
 

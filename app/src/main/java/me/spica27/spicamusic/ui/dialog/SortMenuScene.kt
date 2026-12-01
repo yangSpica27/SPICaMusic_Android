@@ -54,7 +54,7 @@ fun SortMenuDialogContent(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = Spacing.Large, bottom = Spacing.Small),
             )
-            options.forEachIndexed { index, option ->
+            options.forEach { option ->
                 val isSelected = option.id == selectedId
                 DialogMenuItem(
                     title = stringResource(option.labelRes),
@@ -63,7 +63,6 @@ fun SortMenuDialogContent(
                         onSelect(option.id)
                         backStack.removeLastOrNull()
                     },
-                    showDivider = index < options.lastIndex,
                     trailing =
                         if (isSelected) {
                             {

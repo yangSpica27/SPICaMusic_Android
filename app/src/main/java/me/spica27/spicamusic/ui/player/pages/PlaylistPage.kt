@@ -147,6 +147,7 @@ import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.HazeColorEffect
 import dev.chrisbanes.haze.blur.hazeBlur
 import dev.chrisbanes.haze.glass.GlassStyle
+import dev.chrisbanes.haze.glass.OpticalSizeValue
 import dev.chrisbanes.haze.glass.hazeGlass
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.CoroutineScope
@@ -1055,7 +1056,7 @@ private fun QueueTopBar(
                     GlassStyle.clear.then {
                         shape(RoundedCornerShape(0.dp))
                         lightPosition(Alignment.TopStart)
-                        optics(blurRadius = 18.dp)
+                        optics { copy(blurRadius = OpticalSizeValue.Fixed(18.dp)) }
                         backgroundColor(chromeColor.copy(alpha = 0.16f))
                         tint(chromeColor.copy(alpha = 0.28f))
                     }

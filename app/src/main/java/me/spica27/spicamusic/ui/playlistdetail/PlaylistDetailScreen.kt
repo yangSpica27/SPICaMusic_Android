@@ -959,33 +959,28 @@ fun PlaylistOptionsDialogContent(
                 title = stringResource(R.string.add_songs),
                 icon = Icons.AutoMirrored.Filled.PlaylistAdd,
                 onClick = { closeThen { backStack.add(SongPickerRoute(playlistId)) } },
-                showDivider = true,
             )
             if (isMultiSelectMode) {
                 DialogMenuItem(
                     title = stringResource(R.string.select_all),
                     icon = Icons.Default.CheckBox,
                     onClick = { closeThen(onSelectAll) },
-                    showDivider = true,
                 )
                 DialogMenuItem(
                     title = stringResource(R.string.deselect_all),
                     icon = Icons.Default.CheckBoxOutlineBlank,
                     onClick = { closeThen(onDeselectAll) },
-                    showDivider = true,
                 )
             } else if (!isPlaylistEmpty) {
                 DialogMenuItem(
                     title = stringResource(R.string.sort_songs),
                     icon = Icons.Default.DragIndicator,
                     onClick = { closeThen(onEnterSortMode) },
-                    showDivider = true,
                 )
                 DialogMenuItem(
                     title = stringResource(R.string.multi_select),
                     icon = Icons.Default.CheckBoxOutlineBlank,
                     onClick = { closeThen(onToggleMultiSelectMode) },
-                    showDivider = true,
                 )
             }
             val renameTitle = stringResource(R.string.rename_playlist_dialog_title)
@@ -1010,7 +1005,6 @@ fun PlaylistOptionsDialogContent(
                         )
                     }
                 },
-                showDivider = true,
             )
             val deleteTitle = stringResource(R.string.delete_playlist_title)
             val deleteMessage = stringResource(R.string.confirm_delete_playlist_full, playlistName)

@@ -32,7 +32,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.SportsMartialArts
 import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -349,23 +348,17 @@ private fun SongMenuContent(
                         },
                 )
             }
-            HorizontalDivider(
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-            )
             DialogMenuItem(
                 title = stringResource(R.string.add_to_playlist),
                 subtitle = stringResource(R.string.add_to_playlist_subtitle_menu),
                 icon = Icons.AutoMirrored.Default.PlaylistAdd,
                 onClick = onShowPlaylistDialog,
-                showDivider = true,
             )
             DialogMenuItem(
                 title = stringResource(R.string.title_add_to_ignore_list),
                 subtitle = stringResource(R.string.desc_add_to_ignore_list),
                 icon = Icons.Default.MusicOff,
                 onClick = onIgnoreSong,
-                showDivider = true,
             )
             if (onOpenAlbum != null) {
                 DialogMenuItem(
@@ -373,7 +366,6 @@ private fun SongMenuContent(
                     subtitle = song.album,
                     icon = Icons.Default.Album,
                     onClick = onOpenAlbum,
-                    showDivider = true,
                 )
             }
             DialogMenuItem(
@@ -381,7 +373,6 @@ private fun SongMenuContent(
                 subtitle = song.artist.ifBlank { stringResource(R.string.unknown_artist) },
                 icon = Icons.Default.SportsMartialArts,
                 onClick = onOpenArtist,
-                showDivider = true,
             )
             DialogMenuItem(
                 title = stringResource(R.string.song_info_menu_title),
