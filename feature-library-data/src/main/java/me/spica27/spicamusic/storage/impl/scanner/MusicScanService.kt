@@ -428,12 +428,12 @@ class MusicScanService(
     override suspend fun scanExtraFolders(): ScanResult =
         accessGate.withAccess { runExclusive { runExtraFolders() } }.toResult()
 
-    /** 在访问锁内调用：维护扫描状态与进度，异常按失败处理 */
+    /** 在访问锁内维护扫描状态，MediaStore 和 SAF 的同步查询在 IO 线程执行。 */
     private suspend fun runExclusive(block: suspend () -> ScanOutcome): ScanOutcome {
         _isScanning.value = true
         isCancelled.set(false)
         return try {
-            block()
+            withContext(Dispatchers.IO) { block() }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {

@@ -10,6 +10,7 @@ import androidx.compose.runtime.Stable
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -185,6 +186,8 @@ class MediaLibrarySourceViewModel(
                 SettingsUseCases.Keys.SCAN_LAST_COMPLETED_AT,
                 System.currentTimeMillis().toString(),
             )
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             timber.log.Timber.w(e, "Failed to record last scan time")
         }
@@ -337,6 +340,8 @@ class MediaLibrarySourceViewModel(
                 markScanCompleted()
                 _scanState.value = ScanState.Success(result)
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             if (_scanState.value is ScanState.Scanning) {
                 _scanState.value = ScanState.Error(e.message ?: app.getString(R.string.scan_failed))
