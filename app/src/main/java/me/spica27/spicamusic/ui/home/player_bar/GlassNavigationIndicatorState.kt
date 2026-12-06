@@ -37,23 +37,71 @@ internal class GlassNavigationIndicatorState(
     private val motion = Animatable(initialIndex.toFloat())
     private var motionJob: Job? = null
     private var targetIndex = initialIndex
+    private var pressedSelection: Int? = null
     private var dragPosition = initialIndex.toFloat()
+    private var dragStartPosition = initialIndex.toFloat()
+    private var dragFollowProgress = 1f
 
-    fun press() {
+    fun press(
+        index: Int,
+        reducedMotion: Boolean,
+    ) {
         isPressed = true
+        pressedSelection = null
+        if (!reducedMotion) animateTo(index, reducedMotion = false)
     }
 
-    fun release() {
+    fun select(
+        index: Int,
+        reducedMotion: Boolean,
+    ) {
+        if (isPressed) pressedSelection = index
+        animateTo(index, reducedMotion)
+    }
+
+    fun release(
+        selectedIndex: Int,
+        reducedMotion: Boolean,
+    ) {
+        val index = pressedSelection ?: selectedIndex
+        pressedSelection = null
         isPressed = false
+        animateTo(index, reducedMotion)
     }
 
-    fun beginDrag(startPosition: Float = position) {
+    fun beginDrag(
+        startPosition: Float,
+        reducedMotion: Boolean,
+    ) {
         motionJob?.cancel()
         isSettling = false
         isDragging = true
+        dragStartPosition = position
         dragPosition = startPosition
-        position = startPosition
         velocity = 0f
+
+        val targetPosition = resistedDragPosition()
+        if (reducedMotion || abs(targetPosition - position) < 0.002f) {
+            dragFollowProgress = 1f
+            position = targetPosition
+            return
+        }
+
+        // 按压预览可能仍在移动，从当前显示的位置渐进接入实时拖动目标。
+        dragFollowProgress = 0f
+        motionJob =
+            scope.launch {
+                motion.snapTo(0f)
+                motion.animateTo(
+                    targetValue = 1f,
+                    animationSpec = spring(dampingRatio = 1f, stiffness = 700f, visibilityThreshold = 0.002f),
+                ) {
+                    dragFollowProgress = value
+                    updateDragPosition()
+                }
+                dragFollowProgress = 1f
+                updateDragPosition()
+            }
     }
 
     fun dragBy(
@@ -61,24 +109,32 @@ internal class GlassNavigationIndicatorState(
         dragVelocity: Float,
     ) {
         dragPosition += delta
+        velocity = dragVelocity.coerceIn(-6f, 6f)
+        updateDragPosition()
+    }
+
+    private fun updateDragPosition() {
+        position = dragStartPosition + (resistedDragPosition() - dragStartPosition) * dragFollowProgress
+    }
+
+    private fun resistedDragPosition(): Float {
         val lastIndex = (tabCount - 1).toFloat()
         val edge = dragPosition.coerceIn(0f, lastIndex)
         val excess = dragPosition - edge
         // 手指可以越过首尾，阻力逐渐增大；仅最终页面索引受标签范围限制。
-        position = edge + excess / (1f + abs(excess) / 0.3f)
-        velocity = dragVelocity.coerceIn(-6f, 6f)
+        return edge + excess / (1f + abs(excess) / 0.3f)
     }
 
-    fun nearestIndex(): Int = position.roundToInt().coerceIn(0, tabCount - 1)
+    fun nearestIndex(): Int = (if (isDragging) dragPosition else position).roundToInt().coerceIn(0, tabCount - 1)
 
     fun synchronize(
         index: Int,
         reducedMotion: Boolean,
     ) {
-        if (!isDragging) animateTo(index, reducedMotion)
+        if (!isInteracting) animateTo(index, reducedMotion)
     }
 
-    fun animateTo(
+    private fun animateTo(
         index: Int,
         reducedMotion: Boolean,
     ) {

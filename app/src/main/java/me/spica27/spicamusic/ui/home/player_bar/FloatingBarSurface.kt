@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.ExperimentalHazeApi
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazePerformanceMode
+import dev.chrisbanes.haze.HazeSourceSelection
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.glass.GlassStyle
 import dev.chrisbanes.haze.glass.OpticalSizeValue
@@ -26,6 +27,10 @@ internal object FloatingBarDefaults {
     val CornerRadius = 36.dp
     val Shape = RoundedCornerShape(CornerRadius)
 }
+
+internal object NavigationBarLensSource
+
+private val PlayerBarBackdrop = HazeSourceSelection.Behind.where { it.key != NavigationBarLensSource }
 
 /** 底栏共享玻璃参数，形状及图层范围由布局决定，前景控件保持清晰。 */
 @OptIn(ExperimentalHazeApi::class)
@@ -53,7 +58,7 @@ internal fun Modifier.playerBarSurface(
             }
         }
     return clipped.hazeGlass(
-        input = HazeInput.Sources(hazeState),
+        input = HazeInput.Sources(hazeState, selection = PlayerBarBackdrop),
         style = style,
         performanceMode = HazePerformanceMode.Balanced,
         expandLayerBounds = expandLayerBounds,
