@@ -617,15 +617,9 @@ class SpicaPlayer(
             mediaId = mediaItem?.mediaId,
             positionMs = 0L,
         )
-        // 切歌时立即重置 duration，避免旧时长污染新歌曲的进度计算
-        _currentDuration.value = 0L
-        // 尝试从 browser 实例获取新歌曲的时长（可能此时已就绪）
-        browserInstance?.let { browser ->
-            val dur = browser.duration
-            if (dur > 0) {
-                _currentDuration.value = dur
-            }
-        }
+        // 新队列的时长可能尚未就绪，先用当前歌曲在曲库中的时长。
+        _currentDuration.value =
+            mediaItem?.let { browserInstance.knownDurationMs() ?: it.mediaMetadata.durationMs } ?: 0L
         if (_pauseWhenCompletion.value) {
             browserInstance?.pause()
             _pauseWhenCompletion.value = false
@@ -663,6 +657,15 @@ class SpicaPlayer(
     }
 
     override fun onEvents(player: Player, events: Player.Events) {
+        // 媒体源就绪时，即使歌曲的元数据没有变化，实际时长也可能更新。
+        if (events.containsAny(
+                Player.EVENT_TIMELINE_CHANGED,
+                Player.EVENT_PLAYBACK_STATE_CHANGED,
+                Player.EVENT_MEDIA_ITEM_TRANSITION,
+            )
+        ) {
+            player.knownDurationMs()?.let { _currentDuration.value = it }
+        }
         if (!events.containsAny(Player.EVENT_TRACKS_CHANGED, Player.EVENT_IS_PLAYING_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION)) return
         val mediaId = playSessionMediaId ?: return
         val mediaItem = player.currentMediaItem?.takeIf { it.mediaId == mediaId } ?: return
@@ -687,19 +690,15 @@ class SpicaPlayer(
 
     override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
         Timber.e("onMediaMetadataChanged $mediaMetadata")
-        _currentMediaItem.value = browserInstance?.currentMediaItem
-        _currentMediaItemIndex.value = browserInstance?.currentMediaItemIndex ?: -1
+        val browser = browserInstance
+        _currentMediaItem.value = browser?.currentMediaItem
+        _currentMediaItemIndex.value = browser?.currentMediaItemIndex ?: -1
         _currentMediaMetadata.value = mediaMetadata
-        // 优先使用 metadata 中的 durationMs，其次从 browser 实例取当前 duration
-        val metaDuration = mediaMetadata.durationMs ?: 0L
-        val browserDuration = browserInstance?.duration ?: 0L
-        // 取有效值（> 0），优先 metaDuration
-        _currentDuration.value = when {
-            metaDuration > 0 -> metaDuration
-            browserDuration > 0 -> browserDuration
-            else -> 0L
-        }
+        val durationMs = browser.knownDurationMs() ?: mediaMetadata.durationMs?.takeIf { it > 0L }
+        durationMs?.let { _currentDuration.value = it }
     }
+
+    private fun Player?.knownDurationMs(): Long? = this?.duration?.takeIf { it > 0L }
 
     override fun onPlaylistMetadataChanged(mediaMetadata: MediaMetadata) {
         _currentPlaylistMetadata.value = mediaMetadata
