@@ -2,6 +2,7 @@ package me.spica27.spicamusic.ui.home
 
 import android.app.Application
 import androidx.compose.runtime.Stable
+import androidx.datastore.preferences.core.Preferences
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.common.collect.ImmutableList
@@ -35,6 +36,7 @@ import me.spica27.spicamusic.feature.library.domain.SongUseCases
 import me.spica27.spicamusic.feature.settings.domain.SettingsUseCases
 import me.spica27.spicamusic.ui.model.PlaylistWithCover
 import timber.log.Timber
+import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
@@ -50,13 +52,39 @@ class HomeViewModel(
     private val historyRepository: PlayHistoryUseCases,
     albumUseCases: AlbumUseCases,
     artistUseCases: ArtistUseCases,
-    settingsUseCases: SettingsUseCases,
+    private val settingsUseCases: SettingsUseCases,
 ) : ViewModel() {
     val bottomBarLayout =
         settingsUseCases
             .getString(SettingsUseCases.Keys.BOTTOM_BAR_LAYOUT, BottomBarLayout.Traditional.value)
             .map(BottomBarLayout::fromString)
             .stateIn(viewModelScope, SharingStarted.Eagerly, BottomBarLayout.Traditional)
+
+    val musicSongSortId = observeMusicSortId(SettingsUseCases.Keys.MUSIC_SONG_SORT_ID)
+    val musicAlbumSortId = observeMusicSortId(SettingsUseCases.Keys.MUSIC_ALBUM_SORT_ID)
+    val musicArtistSortId = observeMusicSortId(SettingsUseCases.Keys.MUSIC_ARTIST_SORT_ID)
+
+    fun setMusicSongSortId(id: String) = setMusicSortId(SettingsUseCases.Keys.MUSIC_SONG_SORT_ID, id)
+
+    fun setMusicAlbumSortId(id: String) = setMusicSortId(SettingsUseCases.Keys.MUSIC_ALBUM_SORT_ID, id)
+
+    fun setMusicArtistSortId(id: String) = setMusicSortId(SettingsUseCases.Keys.MUSIC_ARTIST_SORT_ID, id)
+
+    private fun observeMusicSortId(key: Preferences.Key<String>): StateFlow<String> =
+        settingsUseCases.getString(key).stateIn(viewModelScope, SharingStarted.Eagerly, "")
+
+    private fun setMusicSortId(
+        key: Preferences.Key<String>,
+        id: String,
+    ) {
+        viewModelScope.launch {
+            try {
+                settingsUseCases.setString(key, id)
+            } catch (e: IOException) {
+                Timber.e(e, "保存音乐页排序失败")
+            }
+        }
+    }
 
     private val _weeklyStats = MutableStateFlow<PlayStats?>(null)
     val weeklyStats: StateFlow<PlayStats?> = _weeklyStats.asStateFlow()

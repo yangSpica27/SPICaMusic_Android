@@ -312,6 +312,15 @@ fun MusicPage(
     // 专辑与艺人由应用按标签建立，同一位艺人的不同写法、多艺人署名都已合并
     val albums by homeViewModel.albums.collectAsStateWithLifecycle()
     val artists by homeViewModel.artists.collectAsStateWithLifecycle()
+    val songSortId by homeViewModel.musicSongSortId.collectAsStateWithLifecycle()
+    val albumSortId by homeViewModel.musicAlbumSortId.collectAsStateWithLifecycle()
+    val artistSortId by homeViewModel.musicArtistSortId.collectAsStateWithLifecycle()
+    val songSortMode =
+        remember(songSortId) { SongSortMode.entries.firstOrNull { it.option.id == songSortId } ?: SongSortMode.TitleAsc }
+    val albumSortMode =
+        remember(albumSortId) { AlbumSortMode.entries.firstOrNull { it.option.id == albumSortId } ?: AlbumSortMode.TitleAsc }
+    val artistSortMode =
+        remember(artistSortId) { ArtistSortMode.entries.firstOrNull { it.option.id == artistSortId } ?: ArtistSortMode.NameAsc }
 
     var browseTab by rememberSaveable { mutableStateOf(MusicBrowserTab.Songs) }
     var searchTab by rememberSaveable { mutableStateOf(MusicBrowserTab.Songs) }
@@ -319,9 +328,6 @@ fun MusicPage(
     var requestSearchFocus by remember { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var debouncedQuery by rememberSaveable { mutableStateOf("") }
-    var songSortMode by rememberSaveable { mutableStateOf(SongSortMode.TitleAsc) }
-    var albumSortMode by rememberSaveable { mutableStateOf(AlbumSortMode.TitleAsc) }
-    var artistSortMode by rememberSaveable { mutableStateOf(ArtistSortMode.NameAsc) }
 
     val selectedTab = if (isSearchMode) searchTab else browseTab
     val browseGridState = rememberLazyGridState()
@@ -440,11 +446,7 @@ fun MusicPage(
                         anchorIcon = Icons.AutoMirrored.Filled.Sort,
                         options = SongSortMode.entries.map { it.option },
                         selectedId = songSortMode.option.id,
-                        onSelect = { id ->
-                            SongSortMode.entries
-                                .firstOrNull { it.option.id == id }
-                                ?.let { songSortMode = it }
-                        },
+                        onSelect = homeViewModel::setMusicSongSortId,
                         anchor = anchor,
                     )
 
@@ -453,11 +455,7 @@ fun MusicPage(
                         anchorIcon = Icons.AutoMirrored.Filled.Sort,
                         options = AlbumSortMode.entries.map { it.option },
                         selectedId = albumSortMode.option.id,
-                        onSelect = { id ->
-                            AlbumSortMode.entries
-                                .firstOrNull { it.option.id == id }
-                                ?.let { albumSortMode = it }
-                        },
+                        onSelect = homeViewModel::setMusicAlbumSortId,
                         anchor = anchor,
                     )
 
@@ -466,11 +464,7 @@ fun MusicPage(
                         anchorIcon = Icons.AutoMirrored.Filled.Sort,
                         options = ArtistSortMode.entries.map { it.option },
                         selectedId = artistSortMode.option.id,
-                        onSelect = { id ->
-                            ArtistSortMode.entries
-                                .firstOrNull { it.option.id == id }
-                                ?.let { artistSortMode = it }
-                        },
+                        onSelect = homeViewModel::setMusicArtistSortId,
                         anchor = anchor,
                     )
             }

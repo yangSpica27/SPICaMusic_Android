@@ -16,6 +16,9 @@ class SettingsUseCases(
         val DYNAMIC_SPECTRUM_BACKGROUND = PreferencesManager.Keys.DYNAMIC_SPECTRUM_BACKGROUND
         val DYNAMIC_COVER_TYPE = PreferencesManager.Keys.DYNAMIC_COVER_TYPE
         val PROGRESS_BAR_STYLE = PreferencesManager.Keys.PROGRESS_BAR_STYLE
+        val MUSIC_SONG_SORT_ID = PreferencesManager.Keys.MUSIC_SONG_SORT_ID
+        val MUSIC_ALBUM_SORT_ID = PreferencesManager.Keys.MUSIC_ALBUM_SORT_ID
+        val MUSIC_ARTIST_SORT_ID = PreferencesManager.Keys.MUSIC_ARTIST_SORT_ID
         val EQ_ENABLED = PreferencesManager.Keys.EQ_ENABLED
         val EQ_BANDS = PreferencesManager.Keys.EQ_BANDS
         val LOUDNESS_NORMALIZATION_ENABLED = PreferencesManager.Keys.LOUDNESS_NORMALIZATION_ENABLED
