@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.util.LruCache
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.ImageBitmap
@@ -34,14 +35,17 @@ data class BlurHashTransformationPlugin(
             remember(imageBitmap, decodeWidth, decodeHeight, punch) {
                 imageBitmap.cacheKey()
             }
-        val cachedImage = remember(cacheKey) { getCachedImage(cacheKey) }
+        // 图片直接从缓存替换时，按原图重新初始化模糊结果。
         val transformedImage by
-            produceState<ImageBitmap?>(initialValue = cachedImage, key1 = cacheKey) {
-                if (value == null) {
-                    value =
-                        withContext(Dispatchers.Default) {
-                            getOrCreateImage(imageBitmap, cacheKey)
-                        }
+            key(cacheKey) {
+                val cachedImage = remember { getCachedImage(cacheKey) }
+                produceState(initialValue = cachedImage) {
+                    if (value == null) {
+                        value =
+                            withContext(Dispatchers.Default) {
+                                getOrCreateImage(imageBitmap, cacheKey)
+                            }
+                    }
                 }
             }
         val transformedPainter =
