@@ -628,8 +628,10 @@ private fun PlayerPage(
             DynamicCoverType.fromString(dynamicCoverTypeValue)
         }
     val progressBarStyleValue by preferencesManager
-        .getString(PreferencesManager.Keys.PROGRESS_BAR_STYLE, ProgressBarStyle.TimeDomainWaveform.value)
-        .collectAsStateWithLifecycle(initialValue = ProgressBarStyle.TimeDomainWaveform.value)
+        .getString(
+            PreferencesManager.Keys.PROGRESS_BAR_STYLE, ProgressBarStyle.DynamicWaveform.value
+        )
+        .collectAsStateWithLifecycle(initialValue = ProgressBarStyle.DynamicWaveform.value)
     val progressBarStyle =
         remember(progressBarStyleValue) {
             ProgressBarStyle.fromString(progressBarStyleValue)
