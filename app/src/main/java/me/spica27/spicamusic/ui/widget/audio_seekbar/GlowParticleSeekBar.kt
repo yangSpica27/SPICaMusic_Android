@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
@@ -141,8 +142,10 @@ fun GlowParticleSeekBar(
         }
 
     // 保留原生拖动与无障碍交互。
+    val sliderState = remember { SliderState(value = value) }
+    sliderState.value = value
     Slider(
-        value = value,
+        state = sliderState,
         onValueChange = onProgressChange,
         onValueChangeFinished = onProgressChangeFinished,
         enabled = enabled,

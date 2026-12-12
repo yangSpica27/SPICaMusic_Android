@@ -13,6 +13,7 @@ import androidx.compose.ui.text.font.FontFamily
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.ui.theme.Shapes
 import me.spica27.spicamusic.ui.theme.Spacing
+import me.spica27.spicamusic.ui.widget.springOverscrollItem
 
 /** 应用自身的 MIT 许可证全文。许可证文本按惯例保持英文原文。 */
 private val MIT_LICENSE_TEXT =
@@ -42,8 +43,8 @@ private val MIT_LICENSE_TEXT =
 
 @Composable
 fun AppLicenseScreen() {
-    AboutScaffold(title = stringResource(R.string.app_license_title)) {
-        item {
+    AboutScaffold(title = stringResource(R.string.app_license_title)) { overscroll ->
+        item(key = "license_text") {
             Text(
                 text = MIT_LICENSE_TEXT,
                 style = MaterialTheme.typography.bodyMedium,
@@ -51,6 +52,7 @@ fun AppLicenseScreen() {
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier =
                     Modifier
+                        .springOverscrollItem(overscroll, "license_text")
                         .fillMaxWidth()
                         .clip(Shapes.ExtraLargeCornerBasedShape)
                         .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.86f))

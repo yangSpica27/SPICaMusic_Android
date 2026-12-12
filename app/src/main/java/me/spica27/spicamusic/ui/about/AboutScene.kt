@@ -40,6 +40,7 @@ import me.spica27.spicamusic.ui.navigation.OpenSourceLicensesRoute
 import me.spica27.spicamusic.ui.navigation.PrivacyPolicyRoute
 import me.spica27.spicamusic.ui.theme.Shapes
 import me.spica27.spicamusic.ui.theme.Spacing
+import me.spica27.spicamusic.ui.widget.springOverscrollItem
 
 /** 项目 GitHub 主页地址。 */
 internal const val PROJECT_HOME_URL = "https://github.com/yangSpica27/SPICaMusic_Android"
@@ -62,13 +63,16 @@ fun AboutScreen() {
         }
     }
 
-    AboutScaffold(title = stringResource(R.string.about_title)) {
-        item {
-            AboutHeroCard()
+    AboutScaffold(title = stringResource(R.string.about_title)) { overscroll ->
+        item(key = "about_hero") {
+            AboutHeroCard(Modifier.springOverscrollItem(overscroll, "about_hero"))
         }
 
-        item {
-            AboutSectionCard(title = stringResource(R.string.about_section_intro)) {
+        item(key = "about_intro") {
+            AboutSectionCard(
+                title = stringResource(R.string.about_section_intro),
+                modifier = Modifier.springOverscrollItem(overscroll, "about_intro"),
+            ) {
                 Text(
                     text = stringResource(R.string.about_intro_body),
                     style = MaterialTheme.typography.bodyMedium,
@@ -78,8 +82,11 @@ fun AboutScreen() {
             }
         }
 
-        item {
-            AboutSectionCard(title = stringResource(R.string.about_section_more)) {
+        item(key = "about_more") {
+            AboutSectionCard(
+                title = stringResource(R.string.about_section_more),
+                modifier = Modifier.springOverscrollItem(overscroll, "about_more"),
+            ) {
                 AboutRow(
                     title = stringResource(R.string.about_open_source),
                     subtitle = stringResource(R.string.about_open_source_subtitle),

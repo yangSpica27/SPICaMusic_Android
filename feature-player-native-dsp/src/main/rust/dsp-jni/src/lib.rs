@@ -1,8 +1,9 @@
 //! JNI is the only unsafe boundary. NativeDspEngine's lifecycle read/write
 //! lock keeps handles alive until every in-flight native call has returned.
-use jni::objects::{JByteBuffer, JFloatArray, JObject};
+use jni::errors::Error;
+use jni::objects::{JByteBuffer, JFloatArray, JObject, Reference};
 use jni::sys::{jboolean, jint, jlong, JNI_FALSE, JNI_TRUE};
-use jni::JNIEnv;
+use jni::{Env, EnvUnowned, Outcome};
 use spica_dsp_core::{analysis::BAND_COUNT, pcm::Encoding, Controls, Engine, Parameters};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
@@ -14,6 +15,20 @@ struct Handle {
 
 fn guarded<T: Copy>(fallback: T, action: impl FnOnce() -> T) -> T {
     catch_unwind(AssertUnwindSafe(action)).unwrap_or(fallback)
+}
+
+fn with_env<T: Copy>(
+    mut env: EnvUnowned<'_>,
+    fallback: T,
+    action: impl FnOnce(&Env<'_>) -> T,
+) -> T {
+    match env
+        .with_env(|env| Ok::<_, Error>(action(env)))
+        .into_outcome()
+    {
+        Outcome::Ok(value) => value,
+        Outcome::Err(_) | Outcome::Panic(_) => fallback,
+    }
 }
 
 /// Never blocks. A panic caught by `guarded` while the guard was held poisons
@@ -43,7 +58,7 @@ unsafe fn handle<'a>(value: jlong) -> Option<&'a Handle> {
 
 #[no_mangle]
 pub extern "system" fn Java_me_spica27_spicamusic_dsp_NativeDspEngine_nativeCreate(
-    _env: JNIEnv,
+    _env: EnvUnowned,
     _object: JObject,
 ) -> jlong {
     guarded(0, || {
@@ -56,7 +71,7 @@ pub extern "system" fn Java_me_spica27_spicamusic_dsp_NativeDspEngine_nativeCrea
 
 #[no_mangle]
 pub extern "system" fn Java_me_spica27_spicamusic_dsp_NativeDspEngine_nativeConfigure(
-    _env: JNIEnv,
+    _env: EnvUnowned,
     _object: JObject,
     id: jlong,
     sample_rate: jint,
@@ -99,7 +114,7 @@ pub extern "system" fn Java_me_spica27_spicamusic_dsp_NativeDspEngine_nativeConf
 
 #[no_mangle]
 pub extern "system" fn Java_me_spica27_spicamusic_dsp_NativeDspEngine_nativeProcess(
-    env: JNIEnv,
+    env: EnvUnowned,
     _object: JObject,
     id: jlong,
     input: JByteBuffer,
@@ -108,7 +123,7 @@ pub extern "system" fn Java_me_spica27_spicamusic_dsp_NativeDspEngine_nativeProc
     output_position: jint,
     byte_count: jint,
 ) -> jint {
-    guarded(-1, || {
+    with_env(env, -1, |env| {
         let Some(handle) = (unsafe { handle(id) }) else {
             return -1;
         };
@@ -158,7 +173,7 @@ pub extern "system" fn Java_me_spica27_spicamusic_dsp_NativeDspEngine_nativeProc
 
 #[no_mangle]
 pub extern "system" fn Java_me_spica27_spicamusic_dsp_NativeDspEngine_nativeSetParameters(
-    env: JNIEnv,
+    env: EnvUnowned,
     _object: JObject,
     id: jlong,
     gains: JFloatArray,
@@ -167,72 +182,72 @@ pub extern "system" fn Java_me_spica27_spicamusic_dsp_NativeDspEngine_nativeSetP
     target: f32,
     fft: jboolean,
 ) {
-    guarded((), || {
+    with_env(env, (), |env| {
         let Some(handle) = (unsafe { handle(id) }) else {
             return;
         };
         let mut values = [0.0_f32; 10];
         if !gains.is_null() {
-            let Ok(size) = env.get_array_length(&gains) else {
+            let Ok(size) = gains.len(env) else {
                 return;
             };
-            if env
-                .get_float_array_region(&gains, 0, &mut values[..(size as usize).min(10)])
+            if gains
+                .get_region(env, 0, &mut values[..size.min(10)])
                 .is_err()
             {
                 return;
             }
         }
         handle.controls.publish(Parameters {
-            eq: eq != 0,
-            loudness: loudness != 0,
+            eq,
+            loudness,
             target_lufs: target as f64,
             gains: values.map(f64::from),
         });
-        handle.controls.analysis.set_enabled(fft != 0);
+        handle.controls.analysis.set_enabled(fft);
     })
 }
 
 #[no_mangle]
 pub extern "system" fn Java_me_spica27_spicamusic_dsp_NativeDspEngine_nativeSetFftEnabled(
-    _env: JNIEnv,
+    _env: EnvUnowned,
     _object: JObject,
     id: jlong,
     enabled: jboolean,
 ) {
     guarded((), || {
         if let Some(h) = unsafe { handle(id) } {
-            h.controls.analysis.set_enabled(enabled != 0);
+            h.controls.analysis.set_enabled(enabled);
         }
     })
 }
 #[no_mangle]
 pub extern "system" fn Java_me_spica27_spicamusic_dsp_NativeDspEngine_nativeSetPlaybackActive(
-    _env: JNIEnv,
+    _env: EnvUnowned,
     _object: JObject,
     id: jlong,
     active: jboolean,
 ) {
     guarded((), || {
         if let Some(h) = unsafe { handle(id) } {
-            h.controls.analysis.set_playing(active != 0);
+            h.controls.analysis.set_playing(active);
         }
     })
 }
 #[no_mangle]
 pub extern "system" fn Java_me_spica27_spicamusic_dsp_NativeDspEngine_nativeAwaitBands(
-    env: JNIEnv,
+    env: EnvUnowned,
     _object: JObject,
     id: jlong,
     after: jlong,
     output: JFloatArray,
     timeout: jint,
 ) -> jlong {
-    guarded(0, || {
+    with_env(env, 0, |env| {
         let Some(h) = (unsafe { handle(id) }) else {
             return 0;
         };
-        if env.get_array_length(&output).unwrap_or(0) < BAND_COUNT as i32 {
+        if output.len(env).unwrap_or(0) < BAND_COUNT {
             return 0;
         }
         let mut values = [0.0; BAND_COUNT];
@@ -241,7 +256,7 @@ pub extern "system" fn Java_me_spica27_spicamusic_dsp_NativeDspEngine_nativeAwai
             &mut values,
             timeout.clamp(1, 1000) as u64,
         );
-        if env.set_float_array_region(&output, 0, &values).is_err() {
+        if output.set_region(env, 0, &values).is_err() {
             return 0;
         }
         sequence as jlong
@@ -249,7 +264,7 @@ pub extern "system" fn Java_me_spica27_spicamusic_dsp_NativeDspEngine_nativeAwai
 }
 #[no_mangle]
 pub extern "system" fn Java_me_spica27_spicamusic_dsp_NativeDspEngine_nativeReset(
-    _env: JNIEnv,
+    _env: EnvUnowned,
     _object: JObject,
     id: jlong,
 ) {
@@ -261,7 +276,7 @@ pub extern "system" fn Java_me_spica27_spicamusic_dsp_NativeDspEngine_nativeRese
 }
 #[no_mangle]
 pub extern "system" fn Java_me_spica27_spicamusic_dsp_NativeDspEngine_nativeResetFft(
-    _env: JNIEnv,
+    _env: EnvUnowned,
     _object: JObject,
     id: jlong,
 ) {
@@ -273,7 +288,7 @@ pub extern "system" fn Java_me_spica27_spicamusic_dsp_NativeDspEngine_nativeRese
 }
 #[no_mangle]
 pub extern "system" fn Java_me_spica27_spicamusic_dsp_NativeDspEngine_nativeRelease(
-    _env: JNIEnv,
+    _env: EnvUnowned,
     _object: JObject,
     id: jlong,
 ) {

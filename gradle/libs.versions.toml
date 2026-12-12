@@ -5,57 +5,57 @@ agp = "9.4.1"
 amplitudaVersion = "2.3.1"
 androidliquidglassVersion = "1.0.0-alpha11"
 capsuleAndroidVersion = "2.1.1-patch2"
-coilCompose = "3.4.0"
+coilCompose = "3.7.0"
 constraintlayoutComposeVersion = "1.1.2"
 converterMoshiVersion = "3.0.0"
 datastorePreferencesVersion = "1.3.0"
+documentfile = "1.1.0"
 dynamicanimationKtxVersion = "1.1.0"
 graphicsCoreVersion = "1.0.4"
 graphicsPathVersion = "1.1.0"
 graphicsShapesVersion = "1.1.0"
-hazeVersion = "2.1.0"
+hazeVersion = "2.2.0"
 cloudy = "0.7.1"
 koinAndroidxComposeVersion = "4.2.2"
-kotlin = "2.4.21"
-coreKtx = "1.18.0"
+kotlin = "2.5.0"
+coreKtx = "1.19.1"
 junit = "4.13.2"
 junitVersion = "1.3.0"
 espressoCore = "3.7.0"
 landscapistCoreVersion = "2.13.2"
 landscapistImageVersion = "2.13.2"
-lifecycleRuntimeKtx = "2.9.2"
+lifecycle = "2.11.1"
+lottie = "6.7.1"
 activityCompose = "1.13.0"
 # Compose 版本需与依赖库使用的多平台组件一致。
-composeBom = "2026.09.00"
+composeBom = "2026.12.00"
 constraintlayout = "2.2.2"
-loggingInterceptorVersion = "5.3.2"
-material3Version = "1.4.0"
 materialIconsCoreVersion = "1.7.8"
 media3ExoplayerVersion = "1.11.1"
 mediaVersion = "1.8.0"
-okhttpVersion = "5.4.0"
+okhttpVersion = "5.5.1"
 pagingVersion = "3.5.3"
 pinyin4jVersion = "2.5.1"
-prettytimeVersion = "5.0.8.Final"
+prettytimeVersion = "5.0.9.Final"
 retrofitVersion = "3.0.0"
-sandwichRetrofitVersion = "2.2.0"
+sandwichRetrofitVersion = "2.4.0"
 taglibVersion = "1.0.6"
 timberVersion = "5.0.1"
-nav3Core = "1.2.0"
+nav3Core = "1.2.2"
 material3AdaptiveNav3 = "1.3.0"
-lifecycleViewmodelNav3 = "2.11.0"
-kotlinxSerializationCore = "1.11.0"
+kotlinxSerializationCore = "1.13.0"
 moshiKotlin = "1.15.2"
 materialKolor = "5.0.1"
-paletteVersion = "1.0.0"
+paletteVersion = "1.1.0"
 media3SessionVersion = "1.11.1"
-ksp = "2.3.12"
+ksp = "2.3.15"
 roomVersion = "2.8.5"
-miuixAndroid = "0.9.0"
+miuixAndroid = "0.9.4"
 androidautosize = "v1.2.1"
 version = "2.13.2"
 macrobenchmark = "1.5.0"
-uiautomator = "2.4.0"
+uiautomator = "2.4.1"
+robolectric = "4.18.1"
 reorderable = "3.1.0"
 [libraries]
 reorderable = { module = "sh.calvin.reorderable:reorderable", version.ref = "reorderable" }
@@ -71,12 +71,13 @@ androidx-compose-material-icons-extended = { module = "androidx.compose.material
 androidx-constraintlayout-compose = { module = "androidx.constraintlayout:constraintlayout-compose", version.ref = "constraintlayoutComposeVersion" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 androidx-datastore-preferences = { module = "androidx.datastore:datastore-preferences", version.ref = "datastorePreferencesVersion" }
+androidx-documentfile = { module = "androidx.documentfile:documentfile", version.ref = "documentfile" }
 androidx-dynamicanimation-ktx = { module = "androidx.dynamicanimation:dynamicanimation-ktx", version.ref = "dynamicanimationKtxVersion" }
 androidx-graphics-core = { module = "androidx.graphics:graphics-core", version.ref = "graphicsCoreVersion" }
 androidx-graphics-path = { module = "androidx.graphics:graphics-path", version.ref = "graphicsPathVersion" }
 androidx-graphics-shapes = { module = "androidx.graphics:graphics-shapes", version.ref = "graphicsShapesVersion" }
-androidx-lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycleRuntimeKtx" }
-androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycleRuntimeKtx" }
+androidx-lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycle" }
+androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
 androidx-media = { module = "androidx.media:media", version.ref = "mediaVersion" }
 androidx-media3-exoplayer = { module = "androidx.media3:media3-exoplayer", version.ref = "media3ExoplayerVersion" }
 androidx-media3-common = { module = "androidx.media3:media3-common", version.ref = "media3ExoplayerVersion" }
@@ -93,8 +94,8 @@ coil-network-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp", version
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }
 androidx-espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espressoCore" }
-androidx-lifecycle-runtime-ktx = { group = "androidx.lifecycle", name = "lifecycle-runtime-ktx", version.ref = "lifecycleRuntimeKtx" }
-androidx-lifecycle-process = { group = "androidx.lifecycle", name = "lifecycle-process", version.ref = "lifecycleRuntimeKtx" }
+androidx-lifecycle-runtime-ktx = { group = "androidx.lifecycle", name = "lifecycle-runtime-ktx", version.ref = "lifecycle" }
+androidx-lifecycle-process = { group = "androidx.lifecycle", name = "lifecycle-process", version.ref = "lifecycle" }
 androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
 androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
 androidx-ui = { group = "androidx.compose.ui", name = "ui" }
@@ -104,7 +105,7 @@ androidx-ui-tooling-preview = { group = "androidx.compose.ui", name = "ui-toolin
 androidx-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-test-manifest" }
 androidx-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4" }
 androidx-material3 = { group = "androidx.compose.material3", name = "material3" }
-androidx-material3-adaptive-navigation-suite = { module = "androidx.compose.material3:material3-adaptive-navigation-suite", version.ref = "material3Version" }
+androidx-material3-adaptive-navigation-suite = { module = "androidx.compose.material3:material3-adaptive-navigation-suite" }
 androidx-palette-ktx = { group = "androidx.palette", name = "palette-ktx", version.ref = "paletteVersion" }
 landscapist-core = { module = "com.github.skydoves:landscapist-core", version.ref = "landscapistCoreVersion" }
 landscapist-image = { module = "com.github.skydoves:landscapist-image", version.ref = "landscapistImageVersion" }
@@ -114,8 +115,8 @@ miuix-ui = { module = "top.yukonga.miuix.kmp:miuix-ui", version.ref = "miuixAndr
 androidx-constraintlayout = { group = "androidx.constraintlayout", name = "constraintlayout", version.ref = "constraintlayout" }
 #noinspection Aligned16KB
 koin-androidx-compose = { module = "io.insert-koin:koin-androidx-compose", version.ref = "koinAndroidxComposeVersion" }
-logging-interceptor = { module = "com.squareup.okhttp3:logging-interceptor", version.ref = "loggingInterceptorVersion" }
-material3 = { module = "androidx.compose.material3:material3", version.ref = "material3Version" }
+logging-interceptor = { module = "com.squareup.okhttp3:logging-interceptor", version.ref = "okhttpVersion" }
+lottie-compose = { module = "com.airbnb.android:lottie-compose", version.ref = "lottie" }
 okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttpVersion" }
 pinyin4j = { module = "com.belerweb:pinyin4j", version.ref = "pinyin4jVersion" }
 prettytime = { module = "org.ocpsoft.prettytime:prettytime", version.ref = "prettytimeVersion" }
@@ -128,7 +129,7 @@ androidx-navigation3-runtime = { module = "androidx.navigation3:navigation3-runt
 androidx-navigation3-ui = { module = "androidx.navigation3:navigation3-ui", version.ref = "nav3Core" }
 # 可选扩展库
 androidx-material3-adaptive-navigation3 = { group = "androidx.compose.material3.adaptive", name = "adaptive-navigation3", version.ref = "material3AdaptiveNav3" }
-androidx-lifecycle-viewmodel-navigation3 = { module = "androidx.lifecycle:lifecycle-viewmodel-navigation3", version.ref = "lifecycleViewmodelNav3" }
+androidx-lifecycle-viewmodel-navigation3 = { module = "androidx.lifecycle:lifecycle-viewmodel-navigation3", version.ref = "lifecycle" }
 kotlinx-serialization-core = { module = "org.jetbrains.kotlinx:kotlinx-serialization-core", version.ref = "kotlinxSerializationCore" }
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinxSerializationCore" }
 moshi-kotlin = { module = "com.squareup.moshi:moshi-kotlin", version.ref = "moshiKotlin" }
@@ -138,6 +139,7 @@ materialKolor = { module = "com.materialkolor:material-kolor", version.ref = "ma
 androidx-media3-session = { group = "androidx.media3", name = "media3-session", version.ref = "media3SessionVersion" }
 androidx-benchmark-macro-junit4 = { module = "androidx.benchmark:benchmark-macro-junit4", version.ref = "macrobenchmark" }
 androidx-test-uiautomator = { module = "androidx.test.uiautomator:uiautomator", version.ref = "uiautomator" }
+robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 androidx-paging-runtime = { module = "androidx.paging:paging-runtime", version.ref = "pagingVersion" }
 androidx-paging-compose = { module = "androidx.paging:paging-compose", version.ref = "pagingVersion" }
 androidx-room-compiler = { module = "androidx.room:room-compiler", version.ref = "roomVersion" }

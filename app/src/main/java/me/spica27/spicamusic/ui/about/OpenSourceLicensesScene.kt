@@ -29,6 +29,7 @@ import androidx.core.net.toUri
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.ui.theme.Shapes
 import me.spica27.spicamusic.ui.theme.Spacing
+import me.spica27.spicamusic.ui.widget.springOverscrollItem
 
 @Composable
 fun OpenSourceLicensesScreen() {
@@ -47,9 +48,12 @@ fun OpenSourceLicensesScreen() {
         }
     }
 
-    AboutScaffold(title = stringResource(R.string.licenses_title)) {
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.ExtraSmall)) {
+    AboutScaffold(title = stringResource(R.string.licenses_title)) { overscroll ->
+        item(key = "licenses_intro") {
+            Column(
+                modifier = Modifier.springOverscrollItem(overscroll, "licenses_intro"),
+                verticalArrangement = Arrangement.spacedBy(Spacing.ExtraSmall),
+            ) {
                 Text(
                     text = stringResource(R.string.licenses_header),
                     style = MaterialTheme.typography.bodyMedium,
@@ -63,10 +67,11 @@ fun OpenSourceLicensesScreen() {
             }
         }
 
-        items(ossLibraries) { library ->
+        items(ossLibraries, key = { it.artifact }) { library ->
             LibraryCard(
                 library = library,
                 onClick = { openUrl(library.url) },
+                modifier = Modifier.springOverscrollItem(overscroll, library.artifact),
             )
         }
     }

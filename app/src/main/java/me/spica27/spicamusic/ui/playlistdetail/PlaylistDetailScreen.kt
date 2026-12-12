@@ -25,7 +25,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -157,7 +156,8 @@ import me.spica27.spicamusic.ui.widget.clickHighlight
 import me.spica27.spicamusic.ui.widget.combinedClickHighlight
 import me.spica27.spicamusic.ui.widget.highlightKeyword
 import me.spica27.spicamusic.ui.widget.materialSharedAxisZ
-import me.spica27.spicamusic.ui.widget.rememberIOSOverScrollEffect
+import me.spica27.spicamusic.ui.widget.rememberSpringOverscroll
+import me.spica27.spicamusic.ui.widget.springOverscrollItem
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 import sh.calvin.reorderable.ReorderableItem
@@ -341,10 +341,15 @@ fun PlaylistDetailScreen(playlist: Playlist) {
         )
 
         // ── [L1] 浏览态列表（搜索期间滚动位置与 Pager 全程冻结）────────────────────
+        val overscroll =
+            rememberSpringOverscroll(
+                browseListState,
+                enabled = !reorderableLazyListState.isAnyItemDragging && !isSearchMode,
+            )
         LazyColumn(
             state = browseListState,
             modifier = Modifier.fillMaxSize(),
-            overscrollEffect = rememberIOSOverScrollEffect(Orientation.Vertical),
+            overscrollEffect = overscroll,
             verticalArrangement = Arrangement.spacedBy(2.dp),
             contentPadding =
                 PaddingValues(
@@ -363,6 +368,7 @@ fun PlaylistDetailScreen(playlist: Playlist) {
             item(key = "playlist_header", contentType = "header") {
                 Column(
                     Modifier
+                        .springOverscrollItem(overscroll, "playlist_header")
                         .fillMaxWidth()
                         .padding(horizontal = LayoutTokens.MusicHeaderHorizontalPadding)
                         .graphicsLayer {
@@ -393,14 +399,17 @@ fun PlaylistDetailScreen(playlist: Playlist) {
                     playEnabled = !isPlaylistEmpty,
                     onPlayAll = viewModel::playAll,
                     onAddSongs = { backStack.add(SongPickerRoute(playlist.playlistId ?: 0L)) },
-                    modifier = Modifier.entrance(order = 3),
+                    modifier = Modifier.springOverscrollItem(overscroll, "action_row").entrance(order = 3),
                 )
             }
 
             // 空歌单引导
             if (isPlaylistEmpty && !isSortMode) {
                 item(key = "empty_state", contentType = "empty") {
-                    EmptyPlaylistHint(onAddSongs = { backStack.add(SongPickerRoute(playlist.playlistId ?: 0L)) })
+                    EmptyPlaylistHint(
+                        onAddSongs = { backStack.add(SongPickerRoute(playlist.playlistId ?: 0L)) },
+                        modifier = Modifier.springOverscrollItem(overscroll, "empty_state"),
+                    )
                 }
             }
 
@@ -414,6 +423,7 @@ fun PlaylistDetailScreen(playlist: Playlist) {
                     ReorderableItem(
                         state = reorderableLazyListState,
                         key = song.mediaStoreId,
+                        modifier = Modifier.springOverscrollItem(overscroll, song.mediaStoreId),
                     ) { isDragging ->
                         PlaylistSongRow(
                             song = song,
@@ -447,7 +457,9 @@ fun PlaylistDetailScreen(playlist: Playlist) {
                 ) { index ->
                     val song = browseSongs[index]
                     if (song == null) {
-                        SongSkeletonRow(modifier = Modifier.animateItem())
+                        SongSkeletonRow(
+                            modifier = Modifier.springOverscrollItem(overscroll, "song_placeholder_$index").animateItem(),
+                        )
                     } else {
                         PlaylistSongRow(
                             song = song,
@@ -474,6 +486,7 @@ fun PlaylistDetailScreen(playlist: Playlist) {
                             onMore = { backStack.add(SongMenuRoute(song)) },
                             modifier =
                                 Modifier
+                                    .springOverscrollItem(overscroll, song.mediaStoreId)
                                     .animateItem(
                                         fadeInSpec = ListItemFadeInSpec,
                                         placementSpec = ItemPlacementSpringSpec,
@@ -1535,10 +1548,11 @@ private fun SearchResultList(
         delay(ENTRANCE_STAGGER_MILLIS)
         entrancePlay.value = false
     }
+    val overscroll = rememberSpringOverscroll(listState)
     LazyColumn(
         state = listState,
         modifier = modifier,
-        overscrollEffect = rememberIOSOverScrollEffect(Orientation.Vertical),
+        overscrollEffect = overscroll,
         verticalArrangement = Arrangement.spacedBy(Spacing.ExtraSmall),
         contentPadding =
             PaddingValues(
@@ -1560,6 +1574,7 @@ private fun SearchResultList(
                 SongSkeletonRow(
                     modifier =
                         Modifier
+                            .springOverscrollItem(overscroll, "search_placeholder_$index")
                             .animateItem()
                             .entrance(order = min(index, 8), play = entrancePlay.value),
                 )
@@ -1572,6 +1587,7 @@ private fun SearchResultList(
                     onMore = { onMore(song) },
                     modifier =
                         Modifier
+                            .springOverscrollItem(overscroll, song.mediaStoreId)
                             .animateItem()
                             .entrance(order = min(index, 8), play = entrancePlay.value),
                 )
@@ -1582,6 +1598,7 @@ private fun SearchResultList(
                 Box(
                     modifier =
                         Modifier
+                            .springOverscrollItem(overscroll, "append_loading")
                             .fillMaxWidth()
                             .padding(vertical = Spacing.Large),
                     contentAlignment = Alignment.Center,

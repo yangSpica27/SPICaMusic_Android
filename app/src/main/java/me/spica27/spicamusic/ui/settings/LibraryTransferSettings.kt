@@ -10,11 +10,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.LinearProgressIndicator
@@ -30,12 +32,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.feature.transfer.domain.TransferState
 import me.spica27.spicamusic.ui.theme.Spacing
 import me.spica27.spicamusic.ui.widget.ElasticDragDefaults
+import me.spica27.spicamusic.ui.widget.LottieFeedbackIcon
 import me.spica27.spicamusic.ui.widget.elasticDrag
+import me.spica27.spicamusic.ui.widget.rememberLottieFeedback
 import org.koin.compose.viewmodel.koinViewModel
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -165,11 +170,29 @@ private fun TransferStatus(
                 is TransferState.Interrupted -> state.message
                 is TransferState.Failure -> state.message
             }
-        Text(
-            message,
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (state is TransferState.Failure) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.Small),
+        ) {
+            if (state is TransferState.Success) {
+                LottieFeedbackIcon(
+                    animation = rememberLottieFeedback(R.raw.lottie_transfer_success),
+                    fallbackIcon = Icons.Rounded.CheckCircle,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+            Text(
+                message,
+                style = MaterialTheme.typography.bodyMedium,
+                color =
+                    if (state is TransferState.Failure) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+            )
+        }
         if (state is TransferState.Running) {
             if (state.total > 0) {
                 LinearProgressIndicator(progress = {

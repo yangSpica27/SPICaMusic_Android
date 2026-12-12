@@ -20,7 +20,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -104,7 +103,8 @@ import me.spica27.spicamusic.ui.widget.AudioCover
 import me.spica27.spicamusic.ui.widget.clickHighlight
 import me.spica27.spicamusic.ui.widget.combinedClickHighlight
 import me.spica27.spicamusic.ui.widget.materialSharedAxisZ
-import me.spica27.spicamusic.ui.widget.rememberIOSOverScrollEffect
+import me.spica27.spicamusic.ui.widget.rememberSpringOverscroll
+import me.spica27.spicamusic.ui.widget.springOverscrollItem
 import org.koin.androidx.compose.koinViewModel
 
 /**
@@ -114,8 +114,6 @@ import org.koin.androidx.compose.koinViewModel
 fun IgnoredSongsScreen() {
     IgnoredSongsScreenContent()
 }
-
-/** 首屏入场交错间隔 */
 
 /** 参与入场编排的最大歌曲行数（之后出现的行走 animateItem 淡入） */
 private const val ENTRANCE_MAX_ROW = 8
@@ -153,6 +151,7 @@ private fun IgnoredSongsScreenContent() {
     }
 
     val listState = rememberLazyListState()
+    val overscroll = rememberSpringOverscroll(listState)
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
     // 只在刊头完全滚出首位时翻转一次
@@ -176,7 +175,7 @@ private fun IgnoredSongsScreenContent() {
                     top = statusBarTop + 56.dp,
                     bottom = 200.dp,
                 ),
-            overscrollEffect = rememberIOSOverScrollEffect(Orientation.Vertical),
+            overscrollEffect = overscroll,
         ) {
             item(key = "ignored_masthead") {
                 IgnoredSongsMasthead(
@@ -193,6 +192,7 @@ private fun IgnoredSongsScreenContent() {
                     },
                     modifier =
                         Modifier
+                            .springOverscrollItem(overscroll, "ignored_masthead")
                             .padding(horizontal = LayoutTokens.MusicHeaderHorizontalPadding)
                             .padding(top = Spacing.Large)
                             .entrance(order = 0, play = !entrancePlayed)
@@ -215,6 +215,7 @@ private fun IgnoredSongsScreenContent() {
                     onClear = viewModel::clearSearch,
                     modifier =
                         Modifier
+                            .springOverscrollItem(overscroll, "ignored_search")
                             .fillMaxWidth()
                             .padding(horizontal = LayoutTokens.MusicHeaderHorizontalPadding)
                             .padding(top = Spacing.Large)
@@ -228,6 +229,7 @@ private fun IgnoredSongsScreenContent() {
                     IgnoredSkeletonRows(
                         modifier =
                             Modifier
+                                .springOverscrollItem(overscroll, "ignored_skeleton")
                                 .padding(top = Spacing.Large)
                                 .entrance(
                                     order = ENTRANCE_ORDER_ROW_BASE,
@@ -252,6 +254,7 @@ private fun IgnoredSongsScreenContent() {
                             },
                         modifier =
                             Modifier
+                                .springOverscrollItem(overscroll, "ignored_empty")
                                 .fillMaxWidth()
                                 .animateItem()
                                 .entrance(
@@ -286,6 +289,7 @@ private fun IgnoredSongsScreenContent() {
                         onRestore = { viewModel.unignoreSong(song) },
                         modifier =
                             Modifier
+                                .springOverscrollItem(overscroll, song.mediaStoreId)
                                 .animateItem(
                                     fadeInSpec = ListItemFadeInSpec,
                                     placementSpec =

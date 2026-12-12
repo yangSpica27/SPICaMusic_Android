@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -31,6 +32,11 @@ import me.spica27.spicamusic.player.api.PlayerAction
 import me.spica27.spicamusic.player.api.SleepTimerState
 import me.spica27.spicamusic.utils.extractDominantColorFromUri
 import timber.log.Timber
+
+internal data class SongFavoriteState(
+    val mediaId: String,
+    val isFavorite: Boolean,
+)
 
 /**
  * 播放器 ViewModel
@@ -56,6 +62,9 @@ class PlayerViewModel(
             .flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
+    /** 播放控件直接使用播放器回调的状态，及时响应暂停和恢复。 */
+    internal val transportIsPlaying: StateFlow<Boolean> = player.isPlaying
+
     /**
      * 当前播放模式
      */
@@ -75,19 +84,22 @@ class PlayerViewModel(
     val currentMediaItem: StateFlow<MediaItem?> = player.currentMediaItem
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    val currentSongIsLike: StateFlow<Boolean> =
+    internal val currentSongFavorite: StateFlow<SongFavoriteState?> =
         player.currentMediaItem
-            .flatMapLatest { item ->
-                val mediaStoreId = item?.mediaId?.toLongOrNull() ?: -1L
-                if (mediaStoreId == -1L) {
-                    kotlinx.coroutines.flow.flowOf(false)
+            .map { it?.mediaId }
+            .distinctUntilChanged()
+            .flatMapLatest { mediaId ->
+                val mediaStoreId = mediaId?.toLongOrNull()
+                if (mediaStoreId == null) {
+                    flowOf(null)
                 } else {
                     songRepository
                         .getSongLikeStatusFlowByMediaStoreId(mediaStoreId)
                         .distinctUntilChanged()
+                        .map { SongFavoriteState(mediaId, it) }
                         .flowOn(Dispatchers.IO)
                 }
-            }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+            }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /**
      * 当前媒体元数据
@@ -368,12 +380,10 @@ class PlayerViewModel(
 
     fun getCurrentPositionMs(): Long = player.currentPosition
 
-    /**
-     * 切换当前歌曲的喜欢状态
-     */
-    fun toggleLikeCurrentSong() {
+    /** 按点击时的媒体 ID 更新收藏状态，避免异步写入期间切歌影响目标。 */
+    internal fun toggleSongFavorite(mediaId: String) {
+        val mediaStoreId = mediaId.toLongOrNull() ?: return
         viewModelScope.launch(Dispatchers.IO) {
-            val mediaStoreId = currentMediaItem.value?.mediaId?.toLongOrNull() ?: return@launch
             Timber
                 .tag("PlayerViewModel")
                 .d("切换喜欢状态: mediaStoreId=$mediaStoreId")

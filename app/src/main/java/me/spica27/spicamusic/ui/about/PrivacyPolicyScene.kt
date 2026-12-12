@@ -11,12 +11,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.ui.theme.Spacing
+import me.spica27.spicamusic.ui.widget.springOverscrollItem
 
 @Composable
 fun PrivacyPolicyScreen() {
-    AboutScaffold(title = stringResource(R.string.privacy_title)) {
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.ExtraSmall)) {
+    AboutScaffold(title = stringResource(R.string.privacy_title)) { overscroll ->
+        item(key = "privacy_intro") {
+            Column(
+                modifier = Modifier.springOverscrollItem(overscroll, "privacy_intro"),
+                verticalArrangement = Arrangement.spacedBy(Spacing.ExtraSmall),
+            ) {
                 Text(
                     text = stringResource(R.string.privacy_intro),
                     style = MaterialTheme.typography.bodyMedium,
@@ -34,40 +38,46 @@ fun PrivacyPolicyScreen() {
             }
         }
 
-        item {
+        item(key = "privacy_data") {
             PrivacySection(
                 title = stringResource(R.string.privacy_section_data_title),
                 body = stringResource(R.string.privacy_section_data_body),
+                modifier = Modifier.springOverscrollItem(overscroll, "privacy_data"),
             )
         }
-        item {
+        item(key = "privacy_network") {
             PrivacySection(
                 title = stringResource(R.string.privacy_section_network_title),
                 body = stringResource(R.string.privacy_section_network_body),
+                modifier = Modifier.springOverscrollItem(overscroll, "privacy_network"),
             )
         }
-        item {
+        item(key = "privacy_storage") {
             PrivacySection(
                 title = stringResource(R.string.privacy_section_storage_title),
                 body = stringResource(R.string.privacy_section_storage_body),
+                modifier = Modifier.springOverscrollItem(overscroll, "privacy_storage"),
             )
         }
-        item {
+        item(key = "privacy_permissions") {
             PrivacySection(
                 title = stringResource(R.string.privacy_section_permissions_title),
                 body = stringResource(R.string.privacy_section_permissions_body),
+                modifier = Modifier.springOverscrollItem(overscroll, "privacy_permissions"),
             )
         }
-        item {
+        item(key = "privacy_thirdparty") {
             PrivacySection(
                 title = stringResource(R.string.privacy_section_thirdparty_title),
                 body = stringResource(R.string.privacy_section_thirdparty_body),
+                modifier = Modifier.springOverscrollItem(overscroll, "privacy_thirdparty"),
             )
         }
-        item {
+        item(key = "privacy_contact") {
             PrivacySection(
                 title = stringResource(R.string.privacy_section_contact_title),
                 body = stringResource(R.string.privacy_section_contact_body),
+                modifier = Modifier.springOverscrollItem(overscroll, "privacy_contact"),
             )
         }
     }

@@ -2,7 +2,6 @@ package me.spica27.spicamusic.ui.about
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBackIos
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -41,6 +41,8 @@ import me.spica27.spicamusic.ui.navigation.LocalBackStack
 import me.spica27.spicamusic.ui.theme.LayoutTokens
 import me.spica27.spicamusic.ui.theme.Shapes
 import me.spica27.spicamusic.ui.theme.Spacing
+import me.spica27.spicamusic.ui.widget.SpringOverscrollEffect
+import me.spica27.spicamusic.ui.widget.rememberSpringOverscroll
 
 /**
  * 关于相关页面共用的脚手架：透明 TopAppBar + 渐变背景 + LazyColumn。
@@ -50,9 +52,11 @@ import me.spica27.spicamusic.ui.theme.Spacing
 @Composable
 internal fun AboutScaffold(
     title: String,
-    content: LazyListScope.() -> Unit,
+    content: LazyListScope.(SpringOverscrollEffect) -> Unit,
 ) {
     val backStack = LocalBackStack.current
+    val listState = rememberLazyListState()
+    val overscroll = rememberSpringOverscroll(listState)
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         containerColor = Color.Transparent,
@@ -97,6 +101,7 @@ internal fun AboutScaffold(
                     ),
         ) {
             LazyColumn(
+                state = listState,
                 modifier =
                     Modifier
                         .fillMaxSize()
@@ -109,12 +114,10 @@ internal fun AboutScaffold(
                         bottom = Spacing.Huge + paddingValues.calculateBottomPadding(),
                     ),
                 verticalArrangement = Arrangement.spacedBy(Spacing.Large),
-                overscrollEffect =
-                    me.spica27.spicamusic.ui.widget.rememberIOSOverScrollEffect(
-                        orientation = Orientation.Vertical,
-                    ),
-                content = content,
-            )
+                overscrollEffect = overscroll,
+            ) {
+                content(overscroll)
+            }
         }
     }
 }

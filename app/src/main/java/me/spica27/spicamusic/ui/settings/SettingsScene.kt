@@ -10,7 +10,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -105,7 +104,8 @@ import me.spica27.spicamusic.ui.theme.Shapes
 import me.spica27.spicamusic.ui.theme.Spacing
 import me.spica27.spicamusic.ui.theme.entrance
 import me.spica27.spicamusic.ui.widget.clickHighlight
-import me.spica27.spicamusic.ui.widget.rememberIOSOverScrollEffect
+import me.spica27.spicamusic.ui.widget.rememberSpringOverscroll
+import me.spica27.spicamusic.ui.widget.springOverscrollItem
 import org.koin.compose.viewmodel.koinViewModel
 
 /**
@@ -137,6 +137,7 @@ fun SettingsScreen() {
     var expandedRowKey by rememberSaveable { mutableStateOf<String?>(null) }
 
     val listState = rememberLazyListState()
+    val overscroll = rememberSpringOverscroll(listState)
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val mastheadGone by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
 
@@ -155,12 +156,13 @@ fun SettingsScreen() {
                     bottom = 96.dp,
                 ),
             verticalArrangement = Arrangement.spacedBy(Spacing.Large),
-            overscrollEffect = rememberIOSOverScrollEffect(Orientation.Vertical),
+            overscrollEffect = overscroll,
         ) {
             item(key = "settings_masthead") {
                 SettingsMasthead(
                     modifier =
                         Modifier
+                            .springOverscrollItem(overscroll, "settings_masthead")
                             .padding(horizontal = LayoutTokens.MusicHeaderHorizontalPadding)
                             .padding(top = Spacing.Large)
                             .entrance(order = 0, play = !entrancePlayed)
@@ -183,6 +185,7 @@ fun SettingsScreen() {
                     subtitle = stringResource(R.string.settings_appearance_subtitle),
                     modifier =
                         Modifier
+                            .springOverscrollItem(overscroll, "settings_appearance")
                             .padding(horizontal = LayoutTokens.MusicHeaderHorizontalPadding)
                             .entrance(order = 1, play = !entrancePlayed),
                 ) {
@@ -237,6 +240,7 @@ fun SettingsScreen() {
                     subtitle = stringResource(R.string.settings_section_player_visual_subtitle),
                     modifier =
                         Modifier
+                            .springOverscrollItem(overscroll, "settings_now_playing")
                             .padding(horizontal = LayoutTokens.MusicHeaderHorizontalPadding)
                             .entrance(order = 2, play = !entrancePlayed),
                 ) {
@@ -284,6 +288,7 @@ fun SettingsScreen() {
                     subtitle = stringResource(R.string.settings_section_playback_subtitle),
                     modifier =
                         Modifier
+                            .springOverscrollItem(overscroll, "settings_playback")
                             .padding(horizontal = LayoutTokens.MusicHeaderHorizontalPadding)
                             .entrance(order = 3, play = !entrancePlayed),
                 ) {
@@ -323,6 +328,7 @@ fun SettingsScreen() {
                     subtitle = null,
                     modifier =
                         Modifier
+                            .springOverscrollItem(overscroll, "settings_media_library")
                             .padding(horizontal = LayoutTokens.MusicHeaderHorizontalPadding)
                             .entrance(order = 4, play = !entrancePlayed),
                 ) {
@@ -335,7 +341,7 @@ fun SettingsScreen() {
                 }
             }
 
-            // 临时屏蔽导入导入功能
+            // 暂时隐藏曲库导入导出入口。
 //            item(key = "settings_library_transfer") {
 //                LibraryTransferSettings(
 //                    modifier =
@@ -351,6 +357,7 @@ fun SettingsScreen() {
                     subtitle = null,
                     modifier =
                         Modifier
+                            .springOverscrollItem(overscroll, "settings_about")
                             .padding(horizontal = LayoutTokens.MusicHeaderHorizontalPadding)
                             .entrance(order = 6, play = !entrancePlayed),
                 ) {

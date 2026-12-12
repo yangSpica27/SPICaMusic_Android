@@ -3,7 +3,6 @@ package me.spica27.spicamusic.ui.playlist
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +15,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -45,7 +45,8 @@ import me.spica27.spicamusic.ui.theme.LayoutTokens
 import me.spica27.spicamusic.ui.theme.Shapes
 import me.spica27.spicamusic.ui.theme.Spacing
 import me.spica27.spicamusic.ui.widget.PlaylistCoverView
-import me.spica27.spicamusic.ui.widget.rememberIOSOverScrollEffect
+import me.spica27.spicamusic.ui.widget.rememberSpringOverscroll
+import me.spica27.spicamusic.ui.widget.springOverscrollItem
 import org.koin.compose.viewmodel.koinActivityViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -90,7 +91,10 @@ fun AllPlaylistsScreen() {
                         .padding(horizontal = LayoutTokens.MusicHeaderHorizontalPadding),
             )
         } else {
+            val gridState = rememberLazyGridState()
+            val overscroll = rememberSpringOverscroll(gridState)
             LazyVerticalGrid(
+                state = gridState,
                 columns = GridCells.Adaptive(minSize = 156.dp),
                 modifier =
                     Modifier
@@ -105,36 +109,38 @@ fun AllPlaylistsScreen() {
                     ),
                 horizontalArrangement = Arrangement.spacedBy(Spacing.Medium),
                 verticalArrangement = Arrangement.spacedBy(Spacing.Large),
-                overscrollEffect = rememberIOSOverScrollEffect(orientation = Orientation.Vertical),
+                overscrollEffect = overscroll,
             ) {
                 item(key = "all_playlists_summary", span = {
                     GridItemSpan(maxLineSpan)
                 }) {
                     Text(
                         text = stringResource(R.string.library_summary_playlists, playlists.size),
+                        modifier = Modifier.springOverscrollItem(overscroll, "all_playlists_summary"),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 items(
                     items = playlistsWithCover,
-                    key = {
-                        it.playlist.playlistId ?: it.playlist.playlistName
-                            .hashCode()
-                            .toLong()
-                    },
+                    key = ::playlistKey,
                     contentType = { "playlist" },
                 ) { item ->
                     AllPlaylistCard(
                         item = item,
                         onClick = { backStack.add(PlaylistDetailRoute(item.playlist)) },
-                        modifier = Modifier.animateItem(),
+                        modifier = Modifier.springOverscrollItem(overscroll, playlistKey(item)).animateItem(),
                     )
                 }
             }
         }
     }
 }
+
+private fun playlistKey(item: PlaylistWithCover): Long =
+    item.playlist.playlistId ?: item.playlist.playlistName
+        .hashCode()
+        .toLong()
 
 @Composable
 private fun AllPlaylistCard(

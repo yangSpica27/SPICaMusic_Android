@@ -1,3 +1,5 @@
+@file:Suppress("ktlint:standard:function-naming")
+
 package me.spica27.spicamusic.ui.player
 
 import android.os.FileUtils
@@ -8,6 +10,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.EaseOutCubic
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -55,7 +58,6 @@ import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -69,7 +71,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -85,6 +89,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -94,6 +101,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
+import com.airbnb.lottie.compose.LottieClipSpec
+import com.airbnb.lottie.compose.LottieCompositionSpec
+import com.airbnb.lottie.compose.rememberLottieComposition
 import com.linc.amplituda.Amplituda
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
@@ -123,6 +133,7 @@ import me.spica27.spicamusic.ui.theme.Shapes
 import me.spica27.spicamusic.ui.theme.Spacing
 import me.spica27.spicamusic.ui.widget.AudioCover
 import me.spica27.spicamusic.ui.widget.FluidMusicBackground
+import me.spica27.spicamusic.ui.widget.LottieFeedbackIcon
 import me.spica27.spicamusic.ui.widget.ShowOnIdleContent
 import me.spica27.spicamusic.ui.widget.audio_seekbar.AudioDynamicWaveSlider
 import me.spica27.spicamusic.ui.widget.audio_seekbar.AudioWaveSlider
@@ -131,7 +142,8 @@ import me.spica27.spicamusic.ui.widget.clickHighlight
 import me.spica27.spicamusic.ui.widget.holographicCoverTilt
 import me.spica27.spicamusic.ui.widget.materialSharedAxisYIn
 import me.spica27.spicamusic.ui.widget.materialSharedAxisYOut
-import me.spica27.spicamusic.ui.widget.rememberIOSOverScrollEffect
+import me.spica27.spicamusic.ui.widget.rememberLottieFeedback
+import me.spica27.spicamusic.ui.widget.rememberSpringOverscroll
 import me.spica27.spicamusic.utils.Nav3Transitions
 import me.spica27.spicamusic.utils.rememberDominantColorFromUri
 import org.koin.compose.koinInject
@@ -285,11 +297,8 @@ fun ExpandedPlayerScreen(
         }
     val positionHolder = remember(mediaId) { PlaybackPositionHolder() }
 
-    val songLikeState by viewModel.currentSongIsLike.collectAsStateWithLifecycle()
-
-    LaunchedEffect(songLikeState) {
-        Timber.tag("ExpandedPlayerScreen").d("当前歌曲收藏状态: $songLikeState")
-    }
+    val songFavorite by viewModel.currentSongFavorite.collectAsStateWithLifecycle()
+    val isLike = songFavorite?.takeIf { it.mediaId == mediaId }?.isFavorite
 
     // 将连续进度转换为阈值状态，仅跨过阈值时触发重组。
     val isFullyExpanded by remember(progressProvider) {
@@ -329,6 +338,7 @@ fun ExpandedPlayerScreen(
                     )
                 }
             }
+
             else -> {
                 playerSurface = PlayerSurface.Player
                 onCollapse.invoke()
@@ -359,7 +369,11 @@ fun ExpandedPlayerScreen(
     val lyricsScrimAlpha =
         animateFloatAsState(
             targetValue = if (playerSurface == PlayerSurface.Lyrics) 1f else 0f,
-            animationSpec = tween(durationMillis = PLAYER_SURFACE_ENTER_DURATION_MILLIS, easing = EaseOutEmphasized),
+            animationSpec =
+                tween(
+                    durationMillis = PLAYER_SURFACE_ENTER_DURATION_MILLIS,
+                    easing = EaseOutEmphasized,
+                ),
             label = "lyricsScrimAlpha",
         )
     val lyricsScrimColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0.14f)
@@ -410,7 +424,7 @@ fun ExpandedPlayerScreen(
                         modifier = Modifier.fillMaxSize(),
                         state = pagerState,
                         key = { page -> page },
-                        overscrollEffect = rememberIOSOverScrollEffect(orientation = Orientation.Vertical),
+                        overscrollEffect = rememberSpringOverscroll(Orientation.Vertical),
                         flingBehavior =
                             PagerDefaults.flingBehavior(
                                 state = pagerState,
@@ -454,7 +468,7 @@ fun ExpandedPlayerScreen(
                                         },
                                         duration = duration,
                                         isPlaying = isPlaying,
-                                        isLike = songLikeState,
+                                        isLike = isLike,
                                         playMode = playMode,
                                         onValueChange = {
                                             isSeekingState = true
@@ -469,7 +483,7 @@ fun ExpandedPlayerScreen(
                                         onPreviousClick = { viewModel.skipToPrevious() },
                                         onNextClick = { viewModel.skipToNext() },
                                         onPlayModeClick = { viewModel.togglePlayMode() },
-                                        onFavoriteClick = { viewModel.toggleLikeCurrentSong() },
+                                        onFavoriteClick = { mediaId?.let(viewModel::toggleSongFavorite) },
                                         onSleepTimerClick = { backStack.add(SleepTimerRoute) },
                                         onArtistClick = { route -> backStack.add(route) },
                                         onLyricsClick = { playerSurface = PlayerSurface.Lyrics },
@@ -517,9 +531,13 @@ fun ExpandedPlayerScreen(
                                     navigationIcon = Icons.Rounded.KeyboardArrowDown,
                                     navigationContentDescription = stringResource(R.string.back_to_player),
                                     chromeColor = MaterialTheme.colorScheme.surface,
-                                    contentWindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Vertical),
+                                    contentWindowInsets =
+                                        WindowInsets.systemBars.only(
+                                            WindowInsetsSides.Vertical,
+                                        ),
                                     modifier = Modifier.fillMaxSize(),
                                     hazeState = hazeState,
+                                    allowStartOverscroll = !pagerState.canScrollBackward,
                                 )
                             }
                         }
@@ -596,7 +614,7 @@ private fun PlayerPage(
     realPositionProvider: () -> Float,
     duration: Long,
     isPlaying: Boolean,
-    isLike: Boolean,
+    isLike: Boolean?,
     playMode: PlayMode,
     onValueChange: (Float) -> Unit,
     onValueChangeFinished: () -> Unit,
@@ -629,9 +647,9 @@ private fun PlayerPage(
         }
     val progressBarStyleValue by preferencesManager
         .getString(
-            PreferencesManager.Keys.PROGRESS_BAR_STYLE, ProgressBarStyle.DynamicWaveform.value
-        )
-        .collectAsStateWithLifecycle(initialValue = ProgressBarStyle.DynamicWaveform.value)
+            PreferencesManager.Keys.PROGRESS_BAR_STYLE,
+            ProgressBarStyle.DynamicWaveform.value,
+        ).collectAsStateWithLifecycle(initialValue = ProgressBarStyle.DynamicWaveform.value)
     val progressBarStyle =
         remember(progressBarStyleValue) {
             ProgressBarStyle.fromString(progressBarStyleValue)
@@ -729,7 +747,9 @@ private fun PlayerPage(
                             openingArtist = true
                             scope.launch {
                                 try {
-                                    artistRouteFor(artistUseCases.getSongCredits(mediaStoreId))?.let(onArtistClick)
+                                    artistRouteFor(artistUseCases.getSongCredits(mediaStoreId))?.let(
+                                        onArtistClick,
+                                    )
                                 } finally {
                                     openingArtist = false
                                 }
@@ -865,7 +885,7 @@ private fun PlayerPage(
             progressProvider = progressProvider,
         )
         Spacer(modifier = Modifier.height(Spacing.Large))
-        // 主播放控制：上一曲、播放/暂停、下一曲单独成行
+        val transportIsPlaying by playerViewModel.transportIsPlaying.collectAsStateWithLifecycle()
         TransportControls(
             modifier =
                 Modifier
@@ -876,8 +896,8 @@ private fun PlayerPage(
                         alpha = controlsReveal
                         translationY = (1f - controlsReveal) * 24f
                     },
-            hazeState = hazeState,
-            isPlaying = isPlaying,
+            isPlaying = transportIsPlaying,
+            playAnimations = animationsEnabled && isAppInForeground,
             onPlayPauseClick = onPlayPauseClick,
             onPreviousClick = onPreviousClick,
             onNextClick = onNextClick,
@@ -886,7 +906,9 @@ private fun PlayerPage(
         SecondaryActions(
             modifier = Modifier.fillMaxWidth(),
             playMode = playMode,
+            mediaId = currentMediaItem.invoke()?.mediaId,
             isLike = isLike,
+            playAnimations = animationsEnabled && isAppInForeground,
             sleepTimer = sleepTimer,
             onPlayModeClick = onPlayModeClick,
             onFavoriteClick = onFavoriteClick,
@@ -988,7 +1010,10 @@ private fun SeekBarSection(
                     onProgressChange = onValueChange,
                     onProgressChangeFinished = onValueChangeFinished,
                     animationsEnabled = isPlaying && isAppInForeground && animationsEnabled && !LocalReducedMotion.current,
-                    modifier = Modifier.fillMaxWidth().height(80.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .height(80.dp),
                 )
             }
         }
@@ -1068,7 +1093,10 @@ private fun SongInfo(
             contentKey = { it },
         ) { title ->
             Text(
-                modifier = Modifier.fillMaxWidth().basicMarquee(),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .basicMarquee(),
                 text = title,
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
@@ -1106,20 +1134,22 @@ private fun SongInfo(
     }
 }
 
-/** 播放按钮动画 */
+/** 播放模式按钮过渡 */
 private fun controlIconTransform() = Nav3Transitions.rocket()
 
 /** 主播放控制：上一曲、播放/暂停、下一曲。 */
 @Composable
 internal fun TransportControls(
     modifier: Modifier,
-    hazeState: HazeState,
     isPlaying: Boolean,
+    playAnimations: Boolean,
     onPlayPauseClick: () -> Unit,
     onPreviousClick: () -> Unit,
     onNextClick: () -> Unit,
 ) {
     val config = LocalLiquidGlassConfig.current
+    val motionEnabled = playAnimations && !LocalReducedMotion.current
+    val playPauseLabel = stringResource(if (isPlaying) R.string.pause else R.string.play)
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.Center,
@@ -1129,25 +1159,15 @@ internal fun TransportControls(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Spacing.Small),
         ) {
-            IconButton(
+            TrackSkipButton(
+                previous = true,
+                motionEnabled = motionEnabled,
                 onClick = onPreviousClick,
-                modifier = Modifier.size(52.dp),
-                colors =
-                    IconButtonDefaults.iconButtonColors(
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    ),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.SkipPrevious,
-                    contentDescription = stringResource(R.string.previous_track),
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(32.dp),
-                )
-            }
+            )
             val playInteraction = remember { MutableInteractionSource() }
             val playPressed by playInteraction.collectIsPressedAsState()
             val playScale by animateFloatAsState(
-                targetValue = if (playPressed) 0.92f else 1f,
+                targetValue = if (motionEnabled && playPressed) 0.92f else 1f,
                 animationSpec =
                     spring(
                         dampingRatio = Spring.DampingRatioMediumBouncy,
@@ -1161,7 +1181,8 @@ internal fun TransportControls(
                 modifier =
                     Modifier
                         .size(80.dp)
-                        .background(MaterialTheme.colorScheme.primary, CircleShape),
+                        .background(MaterialTheme.colorScheme.primary, CircleShape)
+                        .semantics { contentDescription = playPauseLabel },
             ) {
                 Box(
                     modifier =
@@ -1170,48 +1191,74 @@ internal fun TransportControls(
                             scaleY = playScale
                         },
                 ) {
-                    AnimatedContent(
-                        targetState = isPlaying,
-                        transitionSpec = { controlIconTransform() },
-                        label = "playPauseIcon",
-                    ) { playing ->
-                        Icon(
-                            imageVector = if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            contentDescription =
-                                if (playing) {
-                                    stringResource(R.string.pause)
-                                } else {
-                                    stringResource(R.string.play)
-                                },
-                            tint =
-                                if (config.enabled) {
-                                    MaterialTheme.colorScheme.onSurface
-                                } else {
-                                    MaterialTheme.colorScheme.onPrimary
-                                },
-                            modifier = Modifier.size(44.dp),
-                        )
-                    }
+                    PlayPauseIcon(
+                        isPlaying = isPlaying,
+                        motionEnabled = motionEnabled,
+                        tint = if (config.enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onPrimary,
+                    )
                 }
             }
 
-            IconButton(
+            TrackSkipButton(
+                previous = false,
+                motionEnabled = motionEnabled,
                 onClick = onNextClick,
-                modifier = Modifier.size(52.dp),
-                colors =
-                    IconButtonDefaults.iconButtonColors(
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    ),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.SkipNext,
-                    contentDescription = stringResource(R.string.next_track),
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(32.dp),
-                )
-            }
+            )
         }
     }
+}
+
+@Composable
+private fun TrackSkipButton(
+    previous: Boolean,
+    motionEnabled: Boolean,
+    onClick: () -> Unit,
+) {
+    var clickCount by remember(motionEnabled) { mutableIntStateOf(0) }
+    val label = stringResource(if (previous) R.string.previous_track else R.string.next_track)
+    IconButton(
+        onClick = {
+            if (motionEnabled) clickCount++
+            onClick()
+        },
+        modifier = Modifier.size(52.dp).semantics { contentDescription = label },
+        colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
+    ) {
+        LottieFeedbackIcon(
+            animation = rememberLottieFeedback(R.raw.lottie_skip_track, play = clickCount != 0, replayKey = clickCount),
+            fallbackIcon = Icons.Rounded.SkipNext,
+            tint = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(32.dp).graphicsLayer { scaleX = if (previous) -1f else 1f },
+        )
+    }
+}
+
+@Composable
+private fun PlayPauseIcon(
+    isPlaying: Boolean,
+    motionEnabled: Boolean,
+    tint: Color,
+) {
+    val fallbackIcon = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow
+    if (!motionEnabled) {
+        Icon(imageVector = fallbackIcon, contentDescription = null, tint = tint, modifier = Modifier.size(44.dp))
+        return
+    }
+
+    val composition by rememberLottieComposition(LottieCompositionSpec.RawRes(R.raw.lottie_play_pause))
+    val progress =
+        animateFloatAsState(
+            targetValue = if (isPlaying) 1f else 0f,
+            animationSpec = tween(durationMillis = 280, easing = LinearEasing),
+            label = "playPauseMorph",
+        )
+    LottieFeedbackIcon(
+        composition = composition,
+        progress = { progress.value },
+        fallbackIcon = fallbackIcon,
+        tint = tint,
+        modifier = Modifier.size(44.dp),
+    )
 }
 
 /** 播放辅助操作：收藏、睡眠定时、播放模式和播放队列。 */
@@ -1219,7 +1266,9 @@ internal fun TransportControls(
 private fun SecondaryActions(
     modifier: Modifier,
     playMode: PlayMode,
-    isLike: Boolean,
+    mediaId: String?,
+    isLike: Boolean?,
+    playAnimations: Boolean,
     sleepTimer: SleepTimerState?,
     onPlayModeClick: () -> Unit,
     onFavoriteClick: () -> Unit,
@@ -1231,33 +1280,12 @@ private fun SecondaryActions(
         horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(
-            shape = Shapes.SmallCornerBasedShape,
+        FavoriteButton(
+            mediaId = mediaId,
+            isLike = isLike,
+            playAnimations = playAnimations,
             onClick = onFavoriteClick,
-            colors =
-                IconButtonDefaults.iconButtonColors(
-                    containerColor = Color.Transparent,
-                    contentColor =
-                        if (isLike) {
-                            Color(0xffcf1322)
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        },
-                ),
-        ) {
-            AnimatedContent(
-                targetState = isLike,
-                transitionSpec = { controlIconTransform() },
-                label = "favoriteIcon",
-            ) { liked ->
-                Icon(
-                    imageVector = if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                    contentDescription = stringResource(R.string.favorite),
-                    tint = LocalContentColor.current,
-                    modifier = Modifier.size(26.dp),
-                )
-            }
-        }
+        )
         IconButton(
             shape = Shapes.SmallCornerBasedShape,
             onClick = onSleepTimerClick,
@@ -1320,6 +1348,57 @@ private fun SecondaryActions(
                 modifier = Modifier.size(26.dp),
             )
         }
+    }
+}
+
+@Composable
+private fun FavoriteButton(
+    mediaId: String?,
+    isLike: Boolean?,
+    playAnimations: Boolean,
+    onClick: () -> Unit,
+) {
+    val motionEnabled = playAnimations && !LocalReducedMotion.current
+    val animation =
+        key(mediaId, motionEnabled) {
+            var previousLike by remember { mutableStateOf(isLike) }
+            var previousClip by remember { mutableStateOf<LottieClipSpec?>(null) }
+            val clip =
+                when {
+                    !motionEnabled -> null
+                    isLike == previousLike -> previousClip
+                    previousLike == null || isLike == null -> null
+                    isLike -> LottieClipSpec.Marker("favorite")
+                    else -> LottieClipSpec.Marker("unfavorite")
+                }
+            SideEffect {
+                previousLike = isLike
+                previousClip = clip
+            }
+            rememberLottieFeedback(R.raw.lottie_player_favorite, play = clip != null, clip = clip)
+        }
+    val liked = isLike == true
+    val label = stringResource(R.string.favorite)
+    IconButton(
+        modifier =
+            Modifier.semantics {
+                contentDescription = label
+                selected = liked
+            },
+        shape = Shapes.SmallCornerBasedShape,
+        onClick = onClick,
+        colors =
+            IconButtonDefaults.iconButtonColors(
+                containerColor = Color.Transparent,
+                contentColor = if (liked) Color(0xffcf1322) else MaterialTheme.colorScheme.onSurface,
+            ),
+    ) {
+        LottieFeedbackIcon(
+            animation = animation,
+            fallbackIcon = if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+            tint = LocalContentColor.current,
+            modifier = Modifier.size(26.dp),
+        )
     }
 }
 

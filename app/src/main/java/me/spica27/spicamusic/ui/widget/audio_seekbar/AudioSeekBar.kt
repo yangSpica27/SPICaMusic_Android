@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -140,12 +141,14 @@ fun AudioWaveSlider(
                 ),
         )
 
+    val sliderState = remember { SliderState(value = progress, trackRange = MinProgress..MaxProgress) }
+    sliderState.value = progress
     Slider(
         modifier =
             modifier.graphicsLayer(
                 compositingStrategy = CompositingStrategy.Offscreen,
             ),
-        value = progress,
+        state = sliderState,
         thumb = {
         },
         track = {
@@ -207,7 +210,6 @@ fun AudioWaveSlider(
                 )
             }
         },
-        valueRange = MinProgress..MaxProgress,
         onValueChange = {
             onProgressChange(it)
             coroutineScope.launch(Dispatchers.IO) {
@@ -289,12 +291,14 @@ fun AudioDynamicWaveSlider(
                 ),
         )
 
+    val sliderState = remember { SliderState(value = progress, trackRange = MinProgress..MaxProgress) }
+    sliderState.value = progress
     Slider(
         modifier =
             modifier.graphicsLayer(
                 compositingStrategy = CompositingStrategy.Offscreen,
             ),
-        value = progress,
+        state = sliderState,
         thumb = {
         },
         track = {
@@ -375,7 +379,6 @@ fun AudioDynamicWaveSlider(
                 )
             }
         },
-        valueRange = MinProgress..MaxProgress,
         onValueChange = {
             onProgressChange(it)
             coroutineScope.launch(Dispatchers.IO) {

@@ -30,7 +30,6 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.stopScroll
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
@@ -103,9 +102,12 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -151,10 +153,7 @@ import me.spica27.spicamusic.ui.widget.artistDisplay
 import me.spica27.spicamusic.ui.widget.clickHighlight
 import me.spica27.spicamusic.ui.widget.combinedClickHighlight
 import me.spica27.spicamusic.ui.widget.displayName
-import me.spica27.spicamusic.ui.widget.rememberIOSOverScrollEffect
 import org.koin.compose.viewmodel.koinActivityViewModel
-
-/** 音乐页：歌曲 / 专辑 / 歌手浏览 */
 
 /** 大标题收缩距离上限 */
 private val MastheadCollapseDistance = 140.dp
@@ -294,6 +293,7 @@ private enum class ArtistSortMode(
     ),
 }
 
+/** 音乐页的歌曲、专辑和歌手浏览。 */
 @Composable
 fun MusicPage(
     bottomContentPadding: Dp = 0.dp,
@@ -538,10 +538,17 @@ fun MusicPage(
                     MusicBrowserTab.Artists -> filteredArtists.size
                 }
 
+            val toolbarKey = if (showingSearch) "search_controls" else "browse_controls"
+            val listTag =
+                if (!showingSearch && isTarget && selectedTab == MusicBrowserTab.Songs) {
+                    Modifier.semantics { testTagsAsResourceId = true }.testTag("song_list")
+                } else {
+                    Modifier
+                }
             LazyVerticalGrid(
                 state = gridState,
                 columns = GridCells.Fixed(2),
-                modifier = Modifier.fillMaxSize().then(inputModifier),
+                modifier = Modifier.fillMaxSize().then(inputModifier).then(listTag),
                 contentPadding =
                     PaddingValues(
                         start = LayoutTokens.MusicHeaderHorizontalPadding,
@@ -549,7 +556,8 @@ fun MusicPage(
                         bottom = bottomContentPadding + Spacing.Large,
                     ),
                 horizontalArrangement = Arrangement.spacedBy(Spacing.Medium),
-                overscrollEffect = rememberIOSOverScrollEffect(Orientation.Vertical),
+                // 滚动到边界时固定分类切换栏和内容区。
+                overscrollEffect = null,
                 userScrollEnabled = isTarget,
             ) {
                 if (!showingSearch) {
@@ -591,7 +599,7 @@ fun MusicPage(
                     }
                 }
 
-                stickyHeader(key = if (showingSearch) "search_controls" else "browse_controls", contentType = "music_controls") {
+                stickyHeader(key = toolbarKey, contentType = "music_controls") {
                     Column(
                         modifier =
                             Modifier

@@ -14,7 +14,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -59,7 +58,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -113,11 +111,12 @@ import me.spica27.spicamusic.ui.theme.Shapes
 import me.spica27.spicamusic.ui.theme.Spacing
 import me.spica27.spicamusic.ui.theme.entrance
 import me.spica27.spicamusic.ui.widget.AudioCover
-import me.spica27.spicamusic.ui.widget.IOSOverscrollEffect
 import me.spica27.spicamusic.ui.widget.OtherAlbumsShelf
 import me.spica27.spicamusic.ui.widget.clickHighlight
 import me.spica27.spicamusic.ui.widget.displayName
 import me.spica27.spicamusic.ui.widget.materialSharedAxisZ
+import me.spica27.spicamusic.ui.widget.rememberSpringOverscroll
+import me.spica27.spicamusic.ui.widget.springOverscrollItem
 import me.spica27.spicamusic.utils.rememberDominantColorFromUri
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -269,8 +268,7 @@ fun ArtistDetailScreen(artist: Artist) {
 
     val listState = rememberLazyListState()
     val header = remember(listState) { ArtistHeaderState(listState) }
-    val scope = rememberCoroutineScope()
-    val overscrollEffect = remember(scope) { IOSOverscrollEffect(scope, Orientation.Vertical) }
+    val overscroll = rememberSpringOverscroll(listState)
     val reducedMotion = LocalReducedMotion.current
     val density = LocalDensity.current
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -394,7 +392,7 @@ fun ArtistDetailScreen(artist: Artist) {
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            overscrollEffect = overscrollEffect,
+            overscrollEffect = overscroll,
             contentPadding =
                 PaddingValues(
                     top = statusBarTop + HEADER_HEIGHT,
@@ -413,7 +411,7 @@ fun ArtistDetailScreen(artist: Artist) {
                         ),
                     avatarBlock = avatarBlock,
                     textAlpha = { 1f - handoff() * 2f },
-                    modifier = Modifier.onSizeChanged { header.rangePx = it.height },
+                    modifier = Modifier.springOverscrollItem(overscroll, KEY_HERO).onSizeChanged { header.rangePx = it.height },
                 )
             }
 
@@ -423,7 +421,7 @@ fun ArtistDetailScreen(artist: Artist) {
                     enabled = content == null || songs.isNotEmpty() || composedSongs.isNotEmpty() || writtenSongs.isNotEmpty(),
                     onPrimary = onPrimaryAction,
                     onShuffle = viewModel::shufflePlay,
-                    modifier = Modifier.entrance(order = 2),
+                    modifier = Modifier.springOverscrollItem(overscroll, KEY_ACTIONS).entrance(order = 2),
                 )
             }
 
@@ -437,6 +435,7 @@ fun ArtistDetailScreen(artist: Artist) {
                         title = stringResource(R.string.albums_title),
                         modifier =
                             Modifier
+                                .springOverscrollItem(overscroll, "albums")
                                 .padding(top = Spacing.Small)
                                 .entrance(order = 3, play = listEntrancePlay),
                     )
@@ -445,6 +444,7 @@ fun ArtistDetailScreen(artist: Artist) {
                 item(key = "albums", contentType = "album_single") {
                     Column(
                         Modifier
+                            .springOverscrollItem(overscroll, "albums")
                             .padding(top = Spacing.Small)
                             .entrance(order = 3, play = listEntrancePlay),
                     ) {
@@ -466,6 +466,7 @@ fun ArtistDetailScreen(artist: Artist) {
                         title = stringResource(R.string.artist_appearances_title),
                         modifier =
                             Modifier
+                                .springOverscrollItem(overscroll, "appearances")
                                 .padding(top = Spacing.Small)
                                 .entrance(order = 3, play = listEntrancePlay),
                     )
@@ -478,6 +479,7 @@ fun ArtistDetailScreen(artist: Artist) {
                         text = stringResource(R.string.music_tab_songs),
                         modifier =
                             Modifier
+                                .springOverscrollItem(overscroll, "songs_title")
                                 .padding(top = Spacing.Large)
                                 .entrance(order = 4, play = listEntrancePlay),
                     )
@@ -499,6 +501,7 @@ fun ArtistDetailScreen(artist: Artist) {
                     onMore = { backStack.add(SongMenuRoute(song)) },
                     modifier =
                         Modifier
+                            .springOverscrollItem(overscroll, song.mediaStoreId)
                             .animateItem(
                                 fadeInSpec = ListItemFadeInSpec,
                                 placementSpec = ItemPlacementSpringSpec,
@@ -518,7 +521,7 @@ fun ArtistDetailScreen(artist: Artist) {
                 item(key = "${section}_title", contentType = "section_title") {
                     SectionTitle(
                         text = stringResource(titleRes),
-                        modifier = Modifier.padding(top = Spacing.Large),
+                        modifier = Modifier.springOverscrollItem(overscroll, "${section}_title").padding(top = Spacing.Large),
                     )
                 }
                 items(
@@ -535,11 +538,13 @@ fun ArtistDetailScreen(artist: Artist) {
                         onClick = { viewModel.playSongInList(song, sectionSongs) },
                         onMore = { backStack.add(SongMenuRoute(song)) },
                         modifier =
-                            Modifier.animateItem(
-                                fadeInSpec = ListItemFadeInSpec,
-                                placementSpec = ItemPlacementSpringSpec,
-                                fadeOutSpec = ListItemFadeOutSpec,
-                            ),
+                            Modifier
+                                .springOverscrollItem(overscroll, "$section:${song.mediaStoreId}")
+                                .animateItem(
+                                    fadeInSpec = ListItemFadeInSpec,
+                                    placementSpec = ItemPlacementSpringSpec,
+                                    fadeOutSpec = ListItemFadeOutSpec,
+                                ),
                     )
                 }
             }
@@ -587,7 +592,7 @@ fun ArtistDetailScreen(artist: Artist) {
                     val scrolled = header.scrolledPx
                     val t = (scrolled / dockDistance).coerceIn(0f, 1f)
                     // 顶部下拉时与内容一起下移并轻微放大
-                    val pull = overscrollEffect.overscrollOffset.takeIf { it > 0f } ?: 0f
+                    val pull = overscroll.itemOffset(KEY_HERO).coerceAtLeast(0f)
                     val diameter = lerp(expandedPx, dockedPx, t) + pull * PULL_GROWTH
                     // 底边与内容 1:1 同步上行（名字永远不会钻到头像下面），抵达顶栏后停住
                     val bottom = expandedBottom - scrolled.coerceAtMost(dockDistance) + pull

@@ -23,7 +23,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -106,12 +105,9 @@ import me.spica27.spicamusic.ui.theme.entrance
 import me.spica27.spicamusic.ui.widget.AudioCover
 import me.spica27.spicamusic.ui.widget.PlaylistCoverView
 import me.spica27.spicamusic.ui.widget.clickHighlight
-import me.spica27.spicamusic.ui.widget.rememberIOSOverScrollEffect
+import me.spica27.spicamusic.ui.widget.rememberSpringOverscroll
+import me.spica27.spicamusic.ui.widget.springOverscrollItem
 import org.koin.compose.viewmodel.koinActivityViewModel
-
-/**
- * 资料库页面
- */
 
 /** 大标题收缩归一化距离的上限（实际取刊头实测滚出高度，见 mastheadCollapse） */
 private val MastheadCollapseDistance = 140.dp
@@ -123,7 +119,7 @@ private const val ENTRANCE_MAX_ROW = 8
 private const val ENTRANCE_ORDER_ROW_BASE = 4
 
 /** 收藏预览最多展示的歌曲数 */
-private const val FavoritePreviewSongCount = 5
+private const val FAVORITE_PREVIEW_SONG_COUNT = 5
 
 /** 歌单行封面边长 */
 private val PlaylistRowCoverSize = 56.dp
@@ -136,6 +132,7 @@ private val PlaylistPlacementSpec: FiniteAnimationSpec<IntOffset> =
         visibilityThreshold = IntOffset.VisibilityThreshold,
     )
 
+/** 展示资料库入口、收藏预览和歌单。 */
 @Composable
 fun LibraryPage(bottomContentPadding: Dp = 0.dp) {
     val backStack = LocalBackStack.current
@@ -149,7 +146,7 @@ fun LibraryPage(bottomContentPadding: Dp = 0.dp) {
 
     val favoritePreviewSongs =
         remember(favoriteSongs) {
-            ImmutableList.copyOf(favoriteSongs.take(FavoritePreviewSongCount))
+            ImmutableList.copyOf(favoriteSongs.take(FAVORITE_PREVIEW_SONG_COUNT))
         }
     val favoritePlaylistName = stringResource(R.string.finder_favorites_playlist_name)
 
@@ -168,6 +165,7 @@ fun LibraryPage(bottomContentPadding: Dp = 0.dp) {
     }
 
     val listState = rememberLazyListState()
+    val overscroll = rememberSpringOverscroll(listState)
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val pageGutter = LayoutTokens.MusicHeaderHorizontalPadding
 
@@ -186,13 +184,14 @@ fun LibraryPage(bottomContentPadding: Dp = 0.dp) {
                     top = statusBarTop + 56.dp,
                     bottom = bottomContentPadding + Spacing.Large,
                 ),
-            overscrollEffect = rememberIOSOverScrollEffect(Orientation.Vertical),
+            overscrollEffect = overscroll,
         ) {
             item(key = "masthead", contentType = "masthead") {
                 LibraryMasthead(
                     playlistCount = playlists.size,
                     modifier =
                         Modifier
+                            .springOverscrollItem(overscroll, "masthead")
                             .padding(horizontal = pageGutter)
                             .padding(top = Spacing.Large)
                             .entrance(order = 0, play = playEntrance)
@@ -211,6 +210,7 @@ fun LibraryPage(bottomContentPadding: Dp = 0.dp) {
                 Row(
                     modifier =
                         Modifier
+                            .springOverscrollItem(overscroll, "actions")
                             .fillMaxWidth()
                             .padding(horizontal = pageGutter)
                             .padding(top = Spacing.Small + Spacing.Medium)
@@ -248,6 +248,7 @@ fun LibraryPage(bottomContentPadding: Dp = 0.dp) {
                         }.takeIf { favoriteSongs.isNotEmpty() },
                     modifier =
                         Modifier
+                            .springOverscrollItem(overscroll, "favorites_header")
                             .animateItem(
                                 fadeInSpec = ListItemFadeInSpec,
                                 placementSpec = null,
@@ -262,6 +263,7 @@ fun LibraryPage(bottomContentPadding: Dp = 0.dp) {
                     FavoritesEmptyRow(
                         modifier =
                             Modifier
+                                .springOverscrollItem(overscroll, "favorites_empty")
                                 .animateItem(
                                     fadeInSpec = ListItemFadeInSpec,
                                     placementSpec = null,
@@ -296,6 +298,7 @@ fun LibraryPage(bottomContentPadding: Dp = 0.dp) {
                         },
                         modifier =
                             Modifier
+                                .springOverscrollItem(overscroll, "favorites_card")
                                 .animateItem(
                                     fadeInSpec = ListItemFadeInSpec,
                                     placementSpec = null,
@@ -314,6 +317,7 @@ fun LibraryPage(bottomContentPadding: Dp = 0.dp) {
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier =
                         Modifier
+                            .springOverscrollItem(overscroll, "playlists_header")
                             .padding(horizontal = pageGutter)
                             .padding(top = Spacing.ExtraLarge, bottom = Spacing.ExtraSmall)
                             .entrance(order = 3, play = playEntrance),
@@ -325,6 +329,7 @@ fun LibraryPage(bottomContentPadding: Dp = 0.dp) {
                     PlaylistsEmptyState(
                         modifier =
                             Modifier
+                                .springOverscrollItem(overscroll, "playlists_empty")
                                 .fillMaxWidth()
                                 .animateItem(
                                     fadeInSpec = ListItemFadeInSpec,
@@ -336,19 +341,17 @@ fun LibraryPage(bottomContentPadding: Dp = 0.dp) {
             } else {
                 itemsIndexed(
                     items = playlists,
-                    key = { _, item ->
-                        item.playlist.playlistId ?: item.playlist.playlistName
-                            .hashCode()
-                            .toLong()
-                    },
+                    key = { _, item -> playlistRowKey(item) },
                     contentType = { _, _ -> "playlist" },
                 ) { index, item ->
                     val rowModifier =
-                        Modifier.animateItem(
-                            fadeInSpec = ListItemFadeInSpec,
-                            placementSpec = PlaylistPlacementSpec,
-                            fadeOutSpec = ListItemFadeOutSpec,
-                        )
+                        Modifier
+                            .springOverscrollItem(overscroll, playlistRowKey(item))
+                            .animateItem(
+                                fadeInSpec = ListItemFadeInSpec,
+                                placementSpec = PlaylistPlacementSpec,
+                                fadeOutSpec = ListItemFadeOutSpec,
+                            )
                     PlaylistRow(
                         item = item,
                         onClick = { backStack.add(PlaylistDetailRoute(item.playlist)) },
@@ -373,6 +376,11 @@ fun LibraryPage(bottomContentPadding: Dp = 0.dp) {
         )
     }
 }
+
+private fun playlistRowKey(item: PlaylistWithCover): Long =
+    item.playlist.playlistId ?: item.playlist.playlistName
+        .hashCode()
+        .toLong()
 
 /**
  * 大标题收缩进度：0f=完全展开 1f=完全收进顶栏（在绘制阶段读取，避免滚动触发重组）

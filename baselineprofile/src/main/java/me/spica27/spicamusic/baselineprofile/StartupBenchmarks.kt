@@ -22,7 +22,7 @@ class StartupBenchmarks {
     @get:Rule
     val rule = MacrobenchmarkRule()
 
-    /** Baseline: cold startup with no compiled code — use this as the comparison denominator. */
+    /** 测量关闭预编译时的冷启动耗时，作为对比基准。 */
     @Test
     fun startupNoCompilation() = rule.measureRepeated(
         packageName = PACKAGE,
@@ -35,8 +35,7 @@ class StartupBenchmarks {
         startActivityAndWait()
     }
 
-    /** Target: startup with the Baseline Profile applied.
-     *  Fails loudly if assets/dexopt/baseline.prof is absent from the release APK. */
+    /** 测量应用 Baseline Profile 后的冷启动耗时，并要求 APK 已包含该配置。 */
     @Test
     fun startupBaselineProfile() = rule.measureRepeated(
         packageName = PACKAGE,
@@ -49,7 +48,7 @@ class StartupBenchmarks {
         startActivityAndWait()
     }
 
-    /** Frame timing while scrolling the song list — the hottest Compose path in the app. */
+    /** 测量音乐页歌曲列表滚动时的帧耗时。 */
     @Test
     fun scrollSongList() = rule.measureRepeated(
         packageName = PACKAGE,
@@ -58,8 +57,8 @@ class StartupBenchmarks {
         compilationMode = CompilationMode.Partial(BaselineProfileMode.Require),
     ) {
         startActivityAndWait()
-        device.wait(Until.hasObject(By.res(PACKAGE, "song_list")), 5_000)
-        val songList = device.findObject(By.res(PACKAGE, "song_list"))
+        device.wait(Until.hasObject(By.res("song_list")), 5_000)
+        val songList = device.findObject(By.res("song_list"))
             ?: device.findObject(By.scrollable(true))
         songList?.let {
             it.setGestureMargin(device.displayWidth / 5)

@@ -16,7 +16,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -93,10 +92,13 @@ import me.spica27.spicamusic.ui.theme.entrance
 import me.spica27.spicamusic.ui.widget.AnimatedCursorTextField
 import me.spica27.spicamusic.ui.widget.AudioCover
 import me.spica27.spicamusic.ui.widget.AudioQualityBadges
+import me.spica27.spicamusic.ui.widget.LottieFeedbackIcon
 import me.spica27.spicamusic.ui.widget.clickHighlight
 import me.spica27.spicamusic.ui.widget.combinedClickHighlight
 import me.spica27.spicamusic.ui.widget.materialSharedAxisZ
-import me.spica27.spicamusic.ui.widget.rememberIOSOverScrollEffect
+import me.spica27.spicamusic.ui.widget.rememberLottieFeedback
+import me.spica27.spicamusic.ui.widget.rememberSpringOverscroll
+import me.spica27.spicamusic.ui.widget.springOverscrollItem
 import org.koin.androidx.compose.koinViewModel
 
 // 复用的动画对象
@@ -106,8 +108,6 @@ private val ItemPlacementSpringSpec =
         stiffness = Spring.StiffnessMediumLow,
         visibilityThreshold = IntOffset.VisibilityThreshold,
     )
-
-/** 首屏入场节拍（与刊头页共用的节奏） */
 
 /**
  * 搜索内容区的四种状态：
@@ -420,6 +420,7 @@ private fun SearchResultList(
     onMore: (Song) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val overscroll = rememberSpringOverscroll(listState)
     LazyColumn(
         state = listState,
         modifier = modifier,
@@ -431,7 +432,7 @@ private fun SearchResultList(
                 bottom = 120.dp,
             ),
         verticalArrangement = Arrangement.spacedBy(Spacing.ExtraSmall),
-        overscrollEffect = rememberIOSOverScrollEffect(orientation = Orientation.Vertical),
+        overscrollEffect = overscroll,
     ) {
         items(
             count = searchResult.itemCount,
@@ -450,7 +451,7 @@ private fun SearchResultList(
                 is SearchListItem.Header ->
                     SearchGroupHeader(
                         title = item.title,
-                        modifier = Modifier.animateItem(),
+                        modifier = Modifier.springOverscrollItem(overscroll, "header_${item.title}").animateItem(),
                     )
 
                 is SearchListItem.SongItem ->
@@ -461,14 +462,19 @@ private fun SearchResultList(
                         onPlay = { onPlay(item.song) },
                         onMore = { onMore(item.song) },
                         modifier =
-                            Modifier.animateItem(
-                                fadeInSpec = ListItemFadeInSpec,
-                                placementSpec = ItemPlacementSpringSpec,
-                                fadeOutSpec = ListItemFadeOutSpec,
-                            ),
+                            Modifier
+                                .springOverscrollItem(overscroll, item.song.mediaStoreId)
+                                .animateItem(
+                                    fadeInSpec = ListItemFadeInSpec,
+                                    placementSpec = ItemPlacementSpringSpec,
+                                    fadeOutSpec = ListItemFadeOutSpec,
+                                ),
                     )
 
-                null -> SearchPlaceholderRow(modifier = Modifier.animateItem())
+                null ->
+                    SearchPlaceholderRow(
+                        modifier = Modifier.springOverscrollItem(overscroll, "placeholder_$index").animateItem(),
+                    )
             }
         }
         if (searchResult.loadState.append is LoadState.Loading) {
@@ -476,6 +482,7 @@ private fun SearchResultList(
                 Box(
                     modifier =
                         Modifier
+                            .springOverscrollItem(overscroll, "append_loading")
                             .fillMaxWidth()
                             .padding(vertical = Spacing.Large),
                     contentAlignment = Alignment.Center,
@@ -695,17 +702,6 @@ private fun SearchNoResultHint(
     query: String,
     modifier: Modifier = Modifier,
 ) {
-    val floatTransition = rememberInfiniteTransition(label = "searchEmptyFloat")
-    val bob by floatTransition.animateFloat(
-        initialValue = -1f,
-        targetValue = 1f,
-        animationSpec =
-            infiniteRepeatable(
-                animation = tween(durationMillis = 2200, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse,
-            ),
-        label = "searchEmptyBob",
-    )
     Column(
         modifier =
             modifier
@@ -718,17 +714,15 @@ private fun SearchNoResultHint(
             modifier =
                 Modifier
                     .size(56.dp)
-                    .graphicsLayer {
-                        translationY = bob * 5.dp.toPx()
-                        rotationZ = bob * 6f
-                    }.clip(CircleShape)
+                    .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = Icons.Default.SearchOff,
-                contentDescription = null,
+            LottieFeedbackIcon(
+                animation = rememberLottieFeedback(R.raw.lottie_search_empty),
+                fallbackIcon = Icons.Default.SearchOff,
                 tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(32.dp),
             )
         }
         Text(

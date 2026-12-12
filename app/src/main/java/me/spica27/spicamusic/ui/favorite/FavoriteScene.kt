@@ -26,7 +26,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -124,7 +123,8 @@ import me.spica27.spicamusic.ui.widget.AudioCover
 import me.spica27.spicamusic.ui.widget.clickHighlight
 import me.spica27.spicamusic.ui.widget.combinedClickHighlight
 import me.spica27.spicamusic.ui.widget.materialSharedAxisZ
-import me.spica27.spicamusic.ui.widget.rememberIOSOverScrollEffect
+import me.spica27.spicamusic.ui.widget.rememberSpringOverscroll
+import me.spica27.spicamusic.ui.widget.springOverscrollItem
 import org.koin.androidx.compose.koinViewModel
 
 /**
@@ -137,8 +137,6 @@ import org.koin.androidx.compose.koinViewModel
 fun FavoriteScreen() {
     FavoriteScreenContent()
 }
-
-/** 首屏入场交错间隔 */
 
 /** 参与入场编排的最大歌曲行数（之后出现的行走 animateItem 淡入） */
 private const val ENTRANCE_MAX_ROW = 8
@@ -198,6 +196,7 @@ private fun FavoriteScreenContent() {
     }
 
     val listState = rememberLazyListState()
+    val overscroll = rememberSpringOverscroll(listState)
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
     // 布尔量化的派生状态：只在刊头完全滚出首位时翻转一次
@@ -217,7 +216,7 @@ private fun FavoriteScreenContent() {
                     top = statusBarTop + 56.dp,
                     bottom = 200.dp,
                 ),
-            overscrollEffect = rememberIOSOverScrollEffect(Orientation.Vertical),
+            overscrollEffect = overscroll,
         ) {
             item(key = "favorites_masthead") {
                 FavoriteMasthead(
@@ -234,6 +233,7 @@ private fun FavoriteScreenContent() {
                     },
                     modifier =
                         Modifier
+                            .springOverscrollItem(overscroll, "favorites_masthead")
                             .padding(horizontal = LayoutTokens.MusicHeaderHorizontalPadding)
                             .padding(top = Spacing.Large)
                             .entrance(order = 0, play = !entrancePlayed)
@@ -256,6 +256,7 @@ private fun FavoriteScreenContent() {
                     onShufflePlay = { viewModel.shufflePlayAllSongs() },
                     modifier =
                         Modifier
+                            .springOverscrollItem(overscroll, "favorites_actions")
                             .padding(horizontal = LayoutTokens.MusicHeaderHorizontalPadding)
                             .padding(top = Spacing.Large)
                             .entrance(order = 1, play = !entrancePlayed),
@@ -269,6 +270,7 @@ private fun FavoriteScreenContent() {
                     onClear = viewModel::clearSearch,
                     modifier =
                         Modifier
+                            .springOverscrollItem(overscroll, "favorites_search")
                             .fillMaxWidth()
                             .padding(horizontal = LayoutTokens.MusicHeaderHorizontalPadding)
                             .padding(top = Spacing.Large)
@@ -281,6 +283,7 @@ private fun FavoriteScreenContent() {
                     FavoriteSkeletonRows(
                         modifier =
                             Modifier
+                                .springOverscrollItem(overscroll, "favorites_skeleton")
                                 .padding(top = Spacing.Large)
                                 .entrance(
                                     order = ENTRANCE_ORDER_ROW_BASE,
@@ -305,6 +308,7 @@ private fun FavoriteScreenContent() {
                             },
                         modifier =
                             Modifier
+                                .springOverscrollItem(overscroll, "favorites_empty")
                                 .fillMaxWidth()
                                 .animateItem()
                                 .entrance(
@@ -341,6 +345,7 @@ private fun FavoriteScreenContent() {
                             onRemoveFavorite = { viewModel.toggleFavorite(song) },
                             modifier =
                                 Modifier
+                                    .springOverscrollItem(overscroll, song.mediaStoreId)
                                     .animateItem(
                                         fadeInSpec = ListItemFadeInSpec,
                                         placementSpec = ItemPlacementSpringSpec,
@@ -358,6 +363,7 @@ private fun FavoriteScreenContent() {
                         Box(
                             modifier =
                                 Modifier
+                                    .springOverscrollItem(overscroll, "favorites_append_loading")
                                     .fillMaxWidth()
                                     .padding(vertical = Spacing.Large),
                             contentAlignment = Alignment.Center,

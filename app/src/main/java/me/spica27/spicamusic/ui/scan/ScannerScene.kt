@@ -21,7 +21,6 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -81,6 +80,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.airbnb.lottie.compose.LottieAnimationState
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.isGranted
 import com.google.accompanist.permissions.rememberPermissionState
@@ -99,9 +99,12 @@ import me.spica27.spicamusic.ui.theme.LayoutTokens
 import me.spica27.spicamusic.ui.theme.Shapes
 import me.spica27.spicamusic.ui.theme.Spacing
 import me.spica27.spicamusic.ui.theme.entrance
+import me.spica27.spicamusic.ui.widget.LottieFeedbackIcon
 import me.spica27.spicamusic.ui.widget.clickHighlight
 import me.spica27.spicamusic.ui.widget.materialSharedAxisZ
-import me.spica27.spicamusic.ui.widget.rememberIOSOverScrollEffect
+import me.spica27.spicamusic.ui.widget.rememberLottieFeedback
+import me.spica27.spicamusic.ui.widget.rememberSpringOverscroll
+import me.spica27.spicamusic.ui.widget.springOverscrollItem
 import org.koin.compose.viewmodel.koinActivityViewModel
 
 /**
@@ -112,8 +115,6 @@ import org.koin.compose.viewmodel.koinActivityViewModel
 fun ScannerScreen() {
     ScannerScreenContent()
 }
-
-/** 首屏入场交错间隔 */
 
 /** 大标题完全收进顶栏所需的滚动距离 */
 private val MastheadCollapseDistance = 140.dp
@@ -162,6 +163,7 @@ private fun ScannerScreenContent() {
             scanState is ScanState.Error -> ScanPhase.Error
             else -> ScanPhase.Idle
         }
+    val completionAnimation = rememberLottieFeedback(R.raw.lottie_scan_success, play = phase == ScanPhase.Success)
 
     // 入场编排只在页面首次呈现时播放一次
     var entrancePlayed by remember { mutableStateOf(false) }
@@ -181,6 +183,7 @@ private fun ScannerScreenContent() {
     }
 
     val listState = rememberLazyListState()
+    val overscroll = rememberSpringOverscroll(listState)
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val mastheadGone by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
 
@@ -198,7 +201,7 @@ private fun ScannerScreenContent() {
                     top = statusBarTop + 56.dp,
                     bottom = 220.dp,
                 ),
-            overscrollEffect = rememberIOSOverScrollEffect(Orientation.Vertical),
+            overscrollEffect = overscroll,
         ) {
             item(key = "scanner_masthead") {
                 ScannerMasthead(
@@ -206,6 +209,7 @@ private fun ScannerScreenContent() {
                     errorMessage = statusMemory.error,
                     modifier =
                         Modifier
+                            .springOverscrollItem(overscroll, "scanner_masthead")
                             .padding(horizontal = LayoutTokens.MusicHeaderHorizontalPadding)
                             .padding(top = Spacing.Large)
                             .entrance(order = 0, play = !entrancePlayed)
@@ -224,6 +228,7 @@ private fun ScannerScreenContent() {
             item(key = "scanner_status") {
                 ScannerStatusPanel(
                     phase = phase,
+                    completionAnimation = completionAnimation,
                     progress = statusMemory.progress,
                     result = statusMemory.result,
                     errorMessage = statusMemory.error,
@@ -240,6 +245,7 @@ private fun ScannerScreenContent() {
                     },
                     modifier =
                         Modifier
+                            .springOverscrollItem(overscroll, "scanner_status")
                             .padding(horizontal = LayoutTokens.MusicHeaderHorizontalPadding)
                             .padding(top = Spacing.ExtraLarge)
                             .entrance(order = 1, play = !entrancePlayed),
@@ -256,6 +262,7 @@ private fun ScannerScreenContent() {
                     onOpenFolders = { backStack.add(ScanFoldersRoute) },
                     modifier =
                         Modifier
+                            .springOverscrollItem(overscroll, "scanner_setup")
                             .padding(horizontal = LayoutTokens.MusicHeaderHorizontalPadding)
                             .padding(top = Spacing.ExtraLarge)
                             .entrance(order = 2, play = !entrancePlayed),
@@ -413,6 +420,7 @@ private class ScanStatusMemory {
 @Composable
 private fun ScannerStatusPanel(
     phase: ScanPhase,
+    completionAnimation: LottieAnimationState?,
     progress: ScanProgress,
     result: ScanResult,
     errorMessage: String,
@@ -454,6 +462,7 @@ private fun ScannerStatusPanel(
             ScanPhase.Success ->
                 ScanResultCard(
                     result = result,
+                    animation = completionAnimation,
                 )
 
             ScanPhase.Error ->
@@ -489,6 +498,7 @@ private fun StatusIconBadge(
     icon: ImageVector,
     tint: Color = MaterialTheme.colorScheme.primary,
     container: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    animation: LottieAnimationState? = null,
 ) {
     Box(
         modifier =
@@ -498,11 +508,11 @@ private fun StatusIconBadge(
                 .background(container),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
+        LottieFeedbackIcon(
+            animation = animation,
+            fallbackIcon = icon,
             tint = tint,
-            modifier = Modifier.size(22.dp),
+            modifier = Modifier.size(if (animation == null) 22.dp else 27.dp),
         )
     }
 }
@@ -723,7 +733,10 @@ private fun ScanProgressBar(
 
 /** 完成态：结果统计四宫格 */
 @Composable
-private fun ScanResultCard(result: ScanResult) {
+private fun ScanResultCard(
+    result: ScanResult,
+    animation: LottieAnimationState?,
+) {
     StatusCard {
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.Large)) {
             Row(
@@ -734,6 +747,7 @@ private fun ScanResultCard(result: ScanResult) {
                     icon = Icons.Rounded.Check,
                     tint = MaterialTheme.colorScheme.primary,
                     container = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                    animation = animation,
                 )
                 Text(
                     text = stringResource(R.string.scanner_complete_subtitle),

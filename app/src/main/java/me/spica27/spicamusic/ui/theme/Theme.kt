@@ -4,6 +4,7 @@ import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -21,6 +22,7 @@ import com.materialkolor.dynamiccolor.ColorSpec
 import com.materialkolor.ktx.animateColorScheme
 import com.materialkolor.rememberDynamicColorScheme
 import me.spica27.spicamusic.common.entity.ThemeColorStyle
+import me.spica27.spicamusic.ui.widget.SpringOverscrollFactory
 import me.spica27.spicamusic.ui.widget.rememberClickHighlightIndication
 
 object Shapes {
@@ -49,15 +51,17 @@ object LayoutTokens {
 
 @Composable
 fun ProvideAppInteractionIndication(content: @Composable () -> Unit) {
+    val reducedMotion = rememberSystemReducedMotion()
     val clickHighlightIndication =
         rememberClickHighlightIndication(
             color = MaterialTheme.colorScheme.onSurface,
         )
     CompositionLocalProvider(
         LocalIndication provides clickHighlightIndication,
+        LocalOverscrollFactory provides if (reducedMotion) null else SpringOverscrollFactory,
         LocalRippleConfiguration provides null,
         // 主题和崩溃页面统一在此配置交互反馈。
-        LocalReducedMotion provides rememberSystemReducedMotion(),
+        LocalReducedMotion provides reducedMotion,
         content = content,
     )
 }

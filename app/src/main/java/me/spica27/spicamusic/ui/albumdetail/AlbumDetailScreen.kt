@@ -12,7 +12,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -88,7 +87,8 @@ import me.spica27.spicamusic.ui.widget.AudioCover
 import me.spica27.spicamusic.ui.widget.OtherAlbumsShelf
 import me.spica27.spicamusic.ui.widget.artistDisplay
 import me.spica27.spicamusic.ui.widget.clickHighlight
-import me.spica27.spicamusic.ui.widget.rememberIOSOverScrollEffect
+import me.spica27.spicamusic.ui.widget.rememberSpringOverscroll
+import me.spica27.spicamusic.ui.widget.springOverscrollItem
 import me.spica27.spicamusic.utils.rememberDominantColorFromUri
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -142,6 +142,7 @@ fun AlbumDetailScreen(album: Album) {
         )
 
     val lazyListState = rememberLazyListState()
+    val overscroll = rememberSpringOverscroll(lazyListState)
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
     BoxWithConstraints(
@@ -248,7 +249,7 @@ fun AlbumDetailScreen(album: Album) {
         LazyColumn(
             state = lazyListState,
             modifier = Modifier.fillMaxSize(),
-            overscrollEffect = rememberIOSOverScrollEffect(Orientation.Vertical),
+            overscrollEffect = overscroll,
             verticalArrangement = Arrangement.spacedBy(2.dp),
             contentPadding =
                 PaddingValues(
@@ -269,7 +270,7 @@ fun AlbumDetailScreen(album: Album) {
                     totalDurationMs = songs.sumOf { it.duration },
                     onDominantColor = MaterialTheme.colorScheme.onSurface,
                     collapseProgress = collapseProgress,
-                    modifier = Modifier.entrance(order = 1),
+                    modifier = Modifier.springOverscrollItem(overscroll, "album_header").entrance(order = 1),
                 )
             }
 
@@ -281,7 +282,7 @@ fun AlbumDetailScreen(album: Album) {
                         if (playingFromThisAlbum) viewModel.togglePlayPause() else viewModel.playAll()
                     },
                     onShuffle = viewModel::playAll,
-                    modifier = Modifier.entrance(order = 2),
+                    modifier = Modifier.springOverscrollItem(overscroll, "action_row").entrance(order = 2),
                 )
             }
 
@@ -300,6 +301,7 @@ fun AlbumDetailScreen(album: Album) {
                     onMore = { backStack.add(SongMenuRoute(song)) },
                     modifier =
                         Modifier
+                            .springOverscrollItem(overscroll, song.mediaStoreId)
                             .animateItem(
                                 fadeInSpec = ListItemFadeInSpec,
                                 placementSpec =
@@ -337,7 +339,7 @@ fun AlbumDetailScreen(album: Album) {
                         artistName = album.artistDisplay(),
                         albums = otherAlbums,
                         onAlbumClick = { backStack.add(AlbumDetailRoute(it)) },
-                        modifier = Modifier.padding(top = Spacing.ExtraLarge),
+                        modifier = Modifier.springOverscrollItem(overscroll, "other_albums").padding(top = Spacing.ExtraLarge),
                     )
                 }
             }

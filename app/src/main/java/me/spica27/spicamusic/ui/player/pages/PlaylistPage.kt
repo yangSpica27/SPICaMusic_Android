@@ -33,7 +33,6 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -181,7 +180,8 @@ import me.spica27.spicamusic.ui.widget.clickHighlight
 import me.spica27.spicamusic.ui.widget.combinedClickHighlight
 import me.spica27.spicamusic.ui.widget.materialSharedAxisZ
 import me.spica27.spicamusic.ui.widget.particleDissolve
-import me.spica27.spicamusic.ui.widget.rememberIOSOverScrollEffect
+import me.spica27.spicamusic.ui.widget.rememberSpringOverscroll
+import me.spica27.spicamusic.ui.widget.springOverscrollItem
 import me.spica27.spicamusic.utils.Nav3Transitions
 import org.koin.compose.viewmodel.koinViewModel
 import sh.calvin.reorderable.ReorderableItem
@@ -248,6 +248,7 @@ fun CurrPlaylistPage(
     modifier: Modifier = Modifier,
     viewModel: PlayerViewModel = LocalPlayerViewModel.current,
     hazeState: HazeState,
+    allowStartOverscroll: Boolean = true,
 ) {
     val backStack = LocalBackStack.current
     val context = LocalContext.current
@@ -483,6 +484,12 @@ fun CurrPlaylistPage(
             stringResource(R.string.songs_count_format, entries.size)
         }
     val swipeThreshold = SwipeToDismissBoxDefaults.positionalThreshold
+    val overscroll =
+        rememberSpringOverscroll(
+            listState,
+            enabled = pendingDeletion == null && !reorderState.isAnyItemDragging,
+            allowStartPull = allowStartOverscroll,
+        )
 
     Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
@@ -491,7 +498,7 @@ fun CurrPlaylistPage(
             userScrollEnabled = pendingDeletion == null,
             contentPadding = PaddingValues(top = insetTop + TopBarHeight, bottom = listBottomPadding),
             verticalArrangement = Arrangement.spacedBy(2.dp),
-            overscrollEffect = rememberIOSOverScrollEffect(Orientation.Vertical),
+            overscrollEffect = overscroll,
         ) {
             item(key = "queue_masthead", contentType = "queue_masthead") {
                 QueueMasthead(
@@ -506,6 +513,7 @@ fun CurrPlaylistPage(
                     },
                     modifier =
                         Modifier
+                            .springOverscrollItem(overscroll, "queue_masthead")
                             .padding(horizontal = LayoutTokens.MusicHeaderHorizontalPadding)
                             .padding(top = Spacing.Large)
                             .entrance(order = 0, play = !entrancePlayed)
@@ -527,6 +535,7 @@ fun CurrPlaylistPage(
                         reducedMotion = reducedMotion,
                         modifier =
                             Modifier
+                                .springOverscrollItem(overscroll, "queue_empty")
                                 .fillMaxWidth()
                                 .animateItem()
                                 .entrance(order = 1, play = !entrancePlayed),
@@ -542,6 +551,7 @@ fun CurrPlaylistPage(
                         onClear = openClearDialog,
                         modifier =
                             Modifier
+                                .springOverscrollItem(overscroll, "queue_actions")
                                 .padding(horizontal = LayoutTokens.MusicHeaderHorizontalPadding)
                                 .padding(top = Spacing.Large, bottom = Spacing.Small)
                                 .entrance(order = 1, play = !entrancePlayed),
@@ -565,10 +575,12 @@ fun CurrPlaylistPage(
                         key = entry.key,
                         enabled = canReorder,
                         modifier =
-                            Modifier.entrance(
-                                order = ENTRANCE_ROW_BASE + entranceSlot,
-                                play = !entrancePlayed && entranceSlot in 0 until ENTRANCE_MAX_ROW,
-                            ),
+                            Modifier
+                                .springOverscrollItem(overscroll, entry.key)
+                                .entrance(
+                                    order = ENTRANCE_ROW_BASE + entranceSlot,
+                                    play = !entrancePlayed && entranceSlot in 0 until ENTRANCE_MAX_ROW,
+                                ),
                         animateItemModifier =
                             Modifier.animateItem(
                                 fadeInSpec = ListItemFadeInSpec,

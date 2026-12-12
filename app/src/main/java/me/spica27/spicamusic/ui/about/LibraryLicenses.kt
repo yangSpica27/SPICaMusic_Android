@@ -38,6 +38,12 @@ val ossLibraries: List<OssLibrary> =
             "https://developer.android.com/jetpack/compose",
         ),
         OssLibrary(
+            "Lottie Compose",
+            "com.airbnb.android:lottie-compose",
+            "Apache-2.0",
+            "https://github.com/airbnb/lottie-android",
+        ),
+        OssLibrary(
             "Compose Material 3",
             "androidx.compose.material3:material3",
             "Apache-2.0",
@@ -72,6 +78,12 @@ val ossLibraries: List<OssLibrary> =
             "androidx.datastore:datastore-preferences",
             "Apache-2.0",
             "https://developer.android.com/jetpack/androidx/releases/datastore",
+        ),
+        OssLibrary(
+            "DocumentFile",
+            "androidx.documentfile:documentfile",
+            "Apache-2.0",
+            "https://developer.android.com/jetpack/androidx/releases/documentfile",
         ),
         OssLibrary(
             "Room",
@@ -172,7 +184,7 @@ val ossLibraries: List<OssLibrary> =
         ),
         OssLibrary(
             "JNI for Rust",
-            "jni 0.21.1",
+            "jni 0.22.4",
             "MIT / Apache-2.0",
             "https://github.com/jni-rs/jni-rs",
         ),
