@@ -1825,6 +1825,7 @@ fun SongPickerDialogContent(playlistId: Long) {
         modifier = Modifier.fillMaxSize(),
         shape = RoundedCornerShape(28.dp),
         enableGlass = false,
+        enableElasticDrag = false,
     ) {
         SongPickerDialogContent(
             viewModel = viewModel,

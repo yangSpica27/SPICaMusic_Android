@@ -63,6 +63,7 @@ import dev.chrisbanes.haze.glass.hazeGlass
 import dev.chrisbanes.haze.hazeSource
 import me.spica27.spicamusic.common.entity.BottomBarLayout
 import me.spica27.spicamusic.ui.glass.LocalLiquidGlassConfig
+import me.spica27.spicamusic.ui.glass.glassRimHighlightIntensity
 import me.spica27.spicamusic.ui.home.HomePage
 import me.spica27.spicamusic.ui.theme.LocalReducedMotion
 import kotlin.math.abs
@@ -278,8 +279,9 @@ private fun Modifier.navigationIndicatorGlass(
     color: Color,
     press: State<Float>,
 ): Modifier {
+    val rimIntensity = glassRimHighlightIntensity()
     val style =
-        remember(shape, color, press) {
+        remember(shape, color, press, rimIntensity) {
             GlassStyle.clear.then {
                 val progress = press.value.coerceIn(0f, 1f)
                 shape(shape)
@@ -295,6 +297,7 @@ private fun Modifier.navigationIndicatorGlass(
                 backgroundColor(Color.Transparent)
                 tint(color.copy(alpha = 0.09f + 0.04f * progress))
                 specularIntensity(0.7f * progress)
+                rimHighlight(intensity = rimIntensity * progress, width = 1.dp, sides = 0f)
                 ambientResponse(0.18f * progress)
                 edgeShadow(Color.Black.copy(alpha = 0.12f * progress))
                 lightPosition(Alignment.TopStart)

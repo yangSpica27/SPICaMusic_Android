@@ -8,21 +8,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.SportsMartialArts
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.spica27.spicamusic.R
@@ -48,40 +48,30 @@ fun artistRouteFor(credits: List<ArtistCredit>): Route? =
 @Composable
 fun ArtistPickerDialogContent(credits: List<ArtistCredit>) {
     val backStack = LocalBackStack.current
-    DialogContainer {
+    DialogContainer(
+        modifier = Modifier.systemBarsPadding(),
+        enableElasticDrag = false,
+    ) {
         Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
         ) {
-            DialogTitle(
+            DetailDialogHeader(
                 title = stringResource(R.string.choose_artist),
                 subtitle = stringResource(R.string.choose_artist_subtitle),
-                icon = Icons.Default.SportsMartialArts,
+                onClose = { backStack.removeLastOrNull() },
             )
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 360.dp)
-                        .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                credits.forEach { credit ->
-                    ArtistCreditRow(
-                        credit = credit,
-                        onClick = {
-                            backStack.removeLastOrNull()
-                            backStack.add(ArtistDetailRoute(credit.artist))
-                        },
-                    )
-                }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-            ) {
-                TextButton(onClick = { backStack.removeLastOrNull() }) {
-                    Text(stringResource(R.string.cancel))
+            DetailDialogGroup(modifier = Modifier.heightIn(max = 360.dp)) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    credits.forEachIndexed { index, credit ->
+                        if (index > 0) DetailDialogDivider(startInset = 64.dp)
+                        ArtistCreditRow(
+                            credit = credit,
+                            onClick = {
+                                backStack.removeLastOrNull()
+                                backStack.add(ArtistDetailRoute(credit.artist))
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -93,36 +83,29 @@ private fun ArtistCreditRow(
     credit: ArtistCredit,
     onClick: () -> Unit,
 ) {
-    Surface(
+    Row(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .clickable(onClick = onClick),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                .heightIn(min = 60.dp)
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(start = 14.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            AudioCover(
-                artwork = credit.artist.artwork(),
-                modifier =
-                    Modifier
-                        .size(42.dp)
-                        .clip(CircleShape),
+        AudioCover(
+            artwork = credit.artist.artwork(),
+            modifier = Modifier.size(38.dp).clip(CircleShape),
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = credit.artist.displayName(),
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    credit.artist.displayName(),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
+            Text(
+                text =
                     stringResource(
                         when (credit.role) {
                             ArtistRole.ARTIST -> R.string.artist_role_artist
@@ -130,11 +113,15 @@ private fun ArtistCreditRow(
                             ArtistRole.LYRICIST -> R.string.artist_role_lyricist
                         },
                     ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-            }
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            modifier = Modifier.size(20.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }

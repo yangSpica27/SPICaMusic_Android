@@ -4,47 +4,34 @@ import android.content.ClipData
 import android.text.format.Formatter
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Album
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.DataUsage
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -55,7 +42,6 @@ import me.spica27.spicamusic.ui.component.DialogContainer
 import me.spica27.spicamusic.ui.navigation.LocalBackStack
 import me.spica27.spicamusic.ui.player.formatTime
 import me.spica27.spicamusic.ui.theme.Shapes
-import me.spica27.spicamusic.ui.theme.Spacing
 import me.spica27.spicamusic.ui.widget.AudioCover
 import java.util.Locale
 
@@ -65,341 +51,193 @@ fun SongInfoDialogContent(song: Song) {
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
-    val title = stringResource(R.string.song_info_dialog_title)
     val copySuccess = stringResource(R.string.copy_success)
-    val copyLabel = stringResource(R.string.copy_field_format)
-    val formattedFileSize = Formatter.formatFileSize(context, song.size)
-    val onCopy: (String, String) -> Unit = { label, value ->
+    val fileSize = Formatter.formatFileSize(context, song.size)
+    val onCopy: (InfoField) -> Unit = { field ->
         scope.launch {
-            clipboard.setClipEntry(ClipData.newPlainText(label, value).toClipEntry())
+            clipboard.setClipEntry(ClipData.newPlainText(field.label, field.value).toClipEntry())
             Toast.makeText(context, copySuccess, Toast.LENGTH_SHORT).show()
         }
     }
 
-    DialogContainer(modifier = Modifier.systemBarsPadding()) {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = Spacing.ExtraLarge),
-        ) {
-            SongInfoHeader(
-                song = song,
-                title = title,
+    DialogContainer(
+        modifier = Modifier.systemBarsPadding(),
+        enableElasticDrag = false,
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
+            DetailDialogHeader(
+                title = stringResource(R.string.song_info_dialog_title),
+                subtitle = song.displayName,
                 onClose = { backStack.removeLastOrNull() },
+                leading = {
+                    AudioCover(
+                        artwork = song.artwork(),
+                        modifier = Modifier.size(52.dp).clip(Shapes.MediumCornerBasedShape),
+                    )
+                },
             )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Column(
                 modifier =
                     Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = Spacing.Large),
-                verticalArrangement = Arrangement.spacedBy(Spacing.ExtraLarge),
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState())
+                        .padding(bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                InfoSection(title = stringResource(R.string.song_details)) {
-                    InfoItem(
-                        Icons.Default.MusicNote,
-                        stringResource(R.string.song_displayname),
-                        song.displayName,
-                        copyLabel,
-                        onCopy,
-                    )
-                    InfoItem(
-                        Icons.Default.Person,
-                        stringResource(R.string.song_artist),
-                        song.artist.ifBlank { stringResource(R.string.unknown_artist) },
-                        copyLabel,
-                        onCopy,
-                    )
-                    InfoItem(
-                        Icons.Default.Album,
-                        stringResource(R.string.song_album),
-                        song.album,
-                        copyLabel,
-                        onCopy,
-                    )
-                    if (song.trackNumber > 0 || song.discNumber > 0) {
-                        InfoItem(
-                            Icons.Default.Album,
-                            stringResource(R.string.song_track_position),
-                            listOfNotNull(
-                                song.discNumber.takeIf { it > 0 }?.let { stringResource(R.string.song_disc_format, it) },
-                                song.trackNumber.takeIf { it > 0 }?.let { stringResource(R.string.song_track_format, it) },
-                            ).joinToString(" · "),
-                            copyLabel,
-                            onCopy,
-                        )
-                    }
-                    if (song.year > 0) {
-                        InfoItem(
-                            Icons.Default.Schedule,
-                            stringResource(R.string.song_year),
-                            song.year.toString(),
-                            copyLabel,
-                            onCopy,
-                        )
-                    }
-                    if (song.composer.isNotBlank()) {
-                        InfoItem(
-                            Icons.Default.Person,
-                            stringResource(R.string.artist_role_composer),
-                            song.composer,
-                            copyLabel,
-                            onCopy,
-                        )
-                    }
-                    if (song.lyricist.isNotBlank()) {
-                        InfoItem(
-                            Icons.Default.Person,
-                            stringResource(R.string.artist_role_lyricist),
-                            song.lyricist,
-                            copyLabel,
-                            onCopy,
-                        )
-                    }
-                    InfoItem(
-                        Icons.Default.Schedule,
-                        stringResource(R.string.song_duration),
-                        formatTime(song.duration),
-                        copyLabel,
-                        onCopy,
+                InfoSection(
+                    title = stringResource(R.string.song_details),
+                    fields = songDetailsFields(song),
+                    onCopy = onCopy,
+                )
+                InfoSection(
+                    title = stringResource(R.string.file_details),
+                    fields =
+                        listOf(
+                            InfoField(stringResource(R.string.info_file_path), song.path, multiline = true),
+                            InfoField(stringResource(R.string.info_file_size), fileSize),
+                            InfoField(stringResource(R.string.info_file_format), song.codec.ifBlank { song.mimeType }),
+                        ),
+                    onCopy = onCopy,
+                )
+                val audioFields = audioInfoFields(song)
+                if (audioFields.isNotEmpty()) {
+                    InfoSection(
+                        title = stringResource(R.string.audio_info),
+                        fields = audioFields,
+                        onCopy = onCopy,
                     )
                 }
-                InfoSection(title = stringResource(R.string.file_details)) {
-                    InfoItem(
-                        Icons.Default.Folder,
-                        stringResource(R.string.info_file_path),
-                        song.path,
-                        copyLabel,
-                        onCopy,
-                        isMultiline = true,
-                    )
-                    InfoItem(
-                        Icons.Default.DataUsage,
-                        stringResource(R.string.info_file_size),
-                        formattedFileSize,
-                        copyLabel,
-                        onCopy,
-                    )
-                    InfoItem(
-                        Icons.Default.Info,
-                        stringResource(R.string.info_file_format),
-                        song.codec.ifBlank { song.mimeType },
-                        copyLabel,
-                        onCopy,
-                    )
-                }
-                if (song.sampleRate > 0 || song.bitRate > 0 || song.channels > 0 || song.digit > 0) {
-                    InfoSection(title = stringResource(R.string.audio_info)) {
-                        if (song.sampleRate > 0) {
-                            InfoItem(
-                                Icons.Default.GraphicEq,
-                                stringResource(R.string.sample_rate_label),
-                                stringResource(
-                                    R.string.sample_rate_format,
-                                    formatSampleRate(song.sampleRate),
-                                ),
-                                copyLabel,
-                                onCopy,
-                            )
-                        }
-                        if (song.bitRate > 0) {
-                            InfoItem(
-                                Icons.Default.GraphicEq,
-                                stringResource(R.string.bitrate_label),
-                                stringResource(R.string.kbps_format, song.bitRate / 1000),
-                                copyLabel,
-                                onCopy,
-                            )
-                        }
-                        if (song.channels > 0) {
-                            val channels =
-                                when (song.channels) {
-                                    1 -> stringResource(R.string.mono)
-                                    2 -> stringResource(R.string.stereo)
-                                    else ->
-                                        stringResource(
-                                            R.string.channels_format,
-                                            song.channels,
-                                        )
-                                }
-                            InfoItem(
-                                Icons.Default.GraphicEq,
-                                stringResource(R.string.channel_count_label),
-                                channels,
-                                copyLabel,
-                                onCopy,
-                            )
-                        }
-                        if (song.digit > 0) {
-                            InfoItem(
-                                Icons.Default.GraphicEq,
-                                stringResource(R.string.bit_depth_label),
-                                stringResource(R.string.bit_depth_format, song.digit),
-                                copyLabel,
-                                onCopy,
-                            )
-                        }
-                    }
-                }
-            }
-            Button(
-                onClick = { backStack.removeLastOrNull() },
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = Spacing.Large),
-                shape = Shapes.LargeCornerBasedShape,
-            ) {
-                Text(stringResource(R.string.close))
             }
         }
     }
 }
 
+private data class InfoField(
+    val label: String,
+    val value: String,
+    val multiline: Boolean = false,
+)
+
 @Composable
-private fun SongInfoHeader(
-    song: Song,
-    title: String,
-    onClose: () -> Unit,
-) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(vertical = Spacing.Large),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Spacing.Medium),
-    ) {
-        Surface(
-            modifier = Modifier.size(72.dp),
-            shape = Shapes.ExtraLargeCornerBasedShape,
-            tonalElevation = 3.dp,
-        ) {
-            AudioCover(
-                artwork = song.artwork(),
-                modifier = Modifier.fillMaxSize(),
+private fun songDetailsFields(song: Song): List<InfoField> =
+    buildList {
+        add(InfoField(stringResource(R.string.song_displayname), song.displayName))
+        add(InfoField(stringResource(R.string.song_artist), song.artist.ifBlank { stringResource(R.string.unknown_artist) }))
+        add(InfoField(stringResource(R.string.song_album), song.album))
+        val trackPosition =
+            listOfNotNull(
+                song.discNumber.takeIf { it > 0 }?.let { stringResource(R.string.song_disc_format, it) },
+                song.trackNumber.takeIf { it > 0 }?.let { stringResource(R.string.song_track_format, it) },
+            ).joinToString(" · ")
+        if (trackPosition.isNotEmpty()) {
+            add(InfoField(stringResource(R.string.song_track_position), trackPosition))
+        }
+        if (song.year > 0) {
+            add(InfoField(stringResource(R.string.song_year), song.year.toString()))
+        }
+        if (song.composer.isNotBlank()) {
+            add(InfoField(stringResource(R.string.artist_role_composer), song.composer))
+        }
+        if (song.lyricist.isNotBlank()) {
+            add(InfoField(stringResource(R.string.artist_role_lyricist), song.lyricist))
+        }
+        add(InfoField(stringResource(R.string.song_duration), formatTime(song.duration)))
+    }
+
+@Composable
+private fun audioInfoFields(song: Song): List<InfoField> =
+    buildList {
+        if (song.sampleRate > 0) {
+            add(
+                InfoField(
+                    stringResource(R.string.sample_rate_label),
+                    stringResource(R.string.sample_rate_format, formatSampleRate(song.sampleRate)),
+                ),
             )
         }
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(Spacing.ExtraSmall),
-        ) {
-            Text(
-                text = title,
-                modifier = Modifier.semantics { heading() },
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = song.displayName,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+        if (song.bitRate > 0) {
+            add(InfoField(stringResource(R.string.bitrate_label), stringResource(R.string.kbps_format, song.bitRate / 1000)))
         }
-        Surface(
-            shape = Shapes.MediumCornerBasedShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        ) {
-            IconButton(onClick = onClose) {
-                Icon(
-                    Icons.Default.Close,
-                    contentDescription = stringResource(R.string.close),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+        if (song.channels > 0) {
+            val channels =
+                if (song.channels == 1) stringResource(R.string.mono) else stringResource(R.string.channels_format, song.channels)
+            add(InfoField(stringResource(R.string.channel_count_label), channels))
+        }
+        if (song.digit > 0) {
+            add(InfoField(stringResource(R.string.bit_depth_label), stringResource(R.string.bit_depth_format, song.digit)))
         }
     }
-}
 
 @Composable
 private fun InfoSection(
     title: String,
-    content: @Composable ColumnScope.() -> Unit,
+    fields: List<InfoField>,
+    onCopy: (InfoField) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
             text = title,
-            modifier =
-                Modifier
-                    .padding(horizontal = Spacing.ExtraSmall)
-                    .semantics { heading() },
-            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.padding(start = 14.dp).semantics { heading() },
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        content()
+        DetailDialogGroup {
+            fields.forEachIndexed { index, field ->
+                if (index > 0) DetailDialogDivider(startInset = 14.dp)
+                InfoRow(field = field, onCopy = { onCopy(field) })
+            }
+        }
     }
 }
 
 @Composable
-private fun InfoItem(
-    icon: ImageVector,
-    title: String,
-    content: String,
-    copyLabelFormat: String,
-    onCopy: (String, String) -> Unit,
-    isMultiline: Boolean = false,
+private fun InfoRow(
+    field: InfoField,
+    onCopy: () -> Unit,
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = Shapes.LargeCornerBasedShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 14.dp, end = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = Spacing.Medium, vertical = Spacing.Small),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.Medium),
-        ) {
-            Surface(
-                modifier = Modifier.size(40.dp),
-                shape = Shapes.MediumCornerBasedShape,
-                color = MaterialTheme.colorScheme.primaryContainer,
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        icon,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(21.dp),
-                    )
-                }
-            }
+        if (field.multiline) {
             Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(Spacing.ExtraSmall),
+                modifier = Modifier.weight(1f).padding(vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
+                Text(text = field.label, style = MaterialTheme.typography.bodyMedium)
                 Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = content,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = if (isMultiline) 3 else 1,
+                    text = field.value,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            IconButton(
-                modifier = Modifier.size(48.dp),
-                shape = Shapes.MediumCornerBasedShape,
-                colors =
-                    IconButtonDefaults.iconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    ),
-                onClick = { onCopy(title, content) },
-            ) {
-                Icon(
-                    modifier = Modifier.size(20.dp),
-                    imageVector = Icons.Default.ContentCopy,
-                    contentDescription = String.format(copyLabelFormat, title),
-                )
-            }
+        } else {
+            Text(
+                text = field.label,
+                modifier = Modifier.weight(0.42f).padding(end = 8.dp, top = 8.dp, bottom = 8.dp),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                text = field.value,
+                modifier = Modifier.weight(0.58f).padding(vertical = 8.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.onSurfaceVariant,
+                textAlign = TextAlign.End,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        IconButton(onClick = onCopy, modifier = Modifier.size(48.dp)) {
+            Icon(
+                imageVector = Icons.Default.ContentCopy,
+                contentDescription = stringResource(R.string.copy_field_format, field.label),
+                modifier = Modifier.size(17.dp),
+                tint = colors.onSurfaceVariant,
+            )
         }
     }
 }

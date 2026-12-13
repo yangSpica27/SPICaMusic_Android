@@ -23,8 +23,10 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.HazeColorEffect
 import dev.chrisbanes.haze.blur.hazeBlur
+import dev.chrisbanes.haze.glass.GlassOptics
 import dev.chrisbanes.haze.glass.GlassStyle
 import dev.chrisbanes.haze.glass.OpticalSizeValue
+import dev.chrisbanes.haze.glass.RefractionProfile
 import dev.chrisbanes.haze.glass.hazeGlass
 import dev.chrisbanes.haze.glass.material3.material3
 import dev.chrisbanes.haze.hazeSource
@@ -55,6 +57,19 @@ enum class LiquidGlassVariant {
 }
 
 @Composable
+internal fun glassRimHighlightIntensity(): Float = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) 0.12f else 0.24f
+
+// Surface 在直角的两条边之间平滑过渡折射方向，避免背景在角平分线上出现接缝。
+internal val DockedBarGlassOptics =
+    GlassOptics.clear.copy(
+        refractionProfile = RefractionProfile.Surface,
+        refractionHeightFraction = 0.16f,
+        refractionDisplacement = 10.dp,
+        refractionDetailIntensity = 0f,
+        blurRadius = OpticalSizeValue.Fixed(18.dp),
+    )
+
+@Composable
 @OptIn(ExperimentalHazeApi::class)
 fun Modifier.liquidGlass(
     hazeState: HazeState,
@@ -68,16 +83,18 @@ fun Modifier.liquidGlass(
     }
 
     if (variant == LiquidGlassVariant.Dialog && shape is RoundedCornerShape) {
+        val rimIntensity = glassRimHighlightIntensity()
         val baseStyle =
             GlassStyle.clear.material3(
                 containerColor = fallbackColor,
                 tint = fallbackColor.copy(alpha = if (fallbackColor.luminance() < 0.5f) 0.36f else 0.28f),
             )
         val glassStyle =
-            remember(baseStyle, shape, variant) {
+            remember(baseStyle, shape, rimIntensity) {
                 baseStyle.then {
                     shape(shape)
                     lightPosition(Alignment.TopStart)
+                    rimHighlight(intensity = rimIntensity, width = 1.dp, sides = 0f)
                     optics { copy(blurRadius = OpticalSizeValue.Fixed(24.dp)) }
                 }
             }

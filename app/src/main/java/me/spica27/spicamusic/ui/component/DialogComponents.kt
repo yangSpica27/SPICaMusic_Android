@@ -41,11 +41,13 @@ fun DialogContainer(
     modifier: Modifier = Modifier,
     shape: Shape = Shapes.ExtraLarge1CornerBasedShape,
     enableGlass: Boolean = true,
+    enableElasticDrag: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val glassEnabled = LocalLiquidGlassConfig.current.enabled
     val hazeState = LocalDialogHazeState.current
-    val containerModifier = modifier.fillMaxWidth().elasticDrag(ElasticDragDefaults.Dialog)
+    val fullWidth = modifier.fillMaxWidth()
+    val containerModifier = if (enableElasticDrag) fullWidth.elasticDrag(ElasticDragDefaults.Dialog) else fullWidth
 
     if (enableGlass && glassEnabled && hazeState != null) {
         GlassSurface(

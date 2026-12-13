@@ -18,6 +18,8 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.glass.GlassStyle
 import dev.chrisbanes.haze.glass.OpticalSizeValue
 import dev.chrisbanes.haze.glass.hazeGlass
+import me.spica27.spicamusic.ui.glass.DockedBarGlassOptics
+import me.spica27.spicamusic.ui.glass.glassRimHighlightIntensity
 import me.spica27.spicamusic.ui.theme.Spacing
 
 internal object FloatingBarDefaults {
@@ -40,19 +42,25 @@ internal fun Modifier.playerBarSurface(
     containerColor: Color,
     glassEnabled: Boolean,
     shape: RoundedCornerShape,
-    expandLayerBounds: Boolean,
+    isFloating: Boolean,
 ): Modifier {
     val clipped = clip(shape)
     if (!glassEnabled || hazeState == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
         return clipped.background(containerColor)
     }
 
+    val rimIntensity = glassRimHighlightIntensity()
     val style =
-        remember(containerColor, shape) {
+        remember(containerColor, shape, isFloating, rimIntensity) {
             GlassStyle.clear.then {
                 shape(shape)
                 lightPosition(Alignment.TopStart)
-                optics { copy(blurRadius = OpticalSizeValue.Fixed(18.dp)) }
+                rimHighlight(intensity = rimIntensity, width = 1.dp, sides = 0f)
+                if (isFloating) {
+                    optics { copy(blurRadius = OpticalSizeValue.Fixed(18.dp)) }
+                } else {
+                    optics(DockedBarGlassOptics)
+                }
                 backgroundColor(containerColor.copy(alpha = 0.16f))
                 tint(containerColor.copy(alpha = 0.28f))
             }
@@ -61,6 +69,6 @@ internal fun Modifier.playerBarSurface(
         input = HazeInput.Sources(hazeState, selection = PlayerBarBackdrop),
         style = style,
         performanceMode = HazePerformanceMode.Balanced,
-        expandLayerBounds = expandLayerBounds,
+        expandLayerBounds = isFloating,
     )
 }

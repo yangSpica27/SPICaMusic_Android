@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -20,6 +19,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
+import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Close
@@ -29,7 +29,6 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.MusicOff
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.SportsMartialArts
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -48,7 +47,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -298,56 +296,21 @@ private fun SongMenuContent(
                     }
                 }
             }
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                ControlButton(
-                    title = stringResource(R.string.play_next),
-                    icon = Icons.Default.PlayArrow,
-                    modifier = Modifier.weight(1f),
-                    onClick = onPlayNext,
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    iconTint = MaterialTheme.colorScheme.primary,
-                )
-                ControlButton(
-                    title = stringResource(R.string.add_to_queue),
-                    icon = Icons.Default.PlaylistPlay,
-                    modifier = Modifier.weight(1f),
-                    onClick = onAddToQueue,
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    iconTint = MaterialTheme.colorScheme.secondary,
-                )
-                ControlButton(
-                    title =
-                        if (isLiked) {
-                            stringResource(R.string.remove_from_favorites)
-                        } else {
-                            stringResource(
-                                R.string.favorite,
-                            )
-                        },
-                    icon = if (isLiked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                    modifier = Modifier.weight(1f),
-                    onClick = onToggleLike,
-                    containerColor =
-                        if (isLiked) {
-                            MaterialTheme.colorScheme.tertiaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHigh
-                        },
-                    iconTint =
-                        if (isLiked) {
-                            MaterialTheme.colorScheme.tertiary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                )
-            }
+            DialogMenuItem(
+                title = stringResource(R.string.play_next),
+                icon = Icons.Default.PlayArrow,
+                onClick = onPlayNext,
+            )
+            DialogMenuItem(
+                title = stringResource(R.string.add_to_queue),
+                icon = Icons.AutoMirrored.Filled.PlaylistPlay,
+                onClick = onAddToQueue,
+            )
+            DialogMenuItem(
+                title = stringResource(if (isLiked) R.string.remove_from_favorites else R.string.favorite),
+                icon = if (isLiked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                onClick = onToggleLike,
+            )
             DialogMenuItem(
                 title = stringResource(R.string.add_to_playlist),
                 subtitle = stringResource(R.string.add_to_playlist_subtitle_menu),
@@ -379,45 +342,6 @@ private fun SongMenuContent(
                 subtitle = stringResource(R.string.song_info_menu_subtitle),
                 icon = Icons.Default.Info,
                 onClick = onOpenSongInfo,
-            )
-        }
-    }
-}
-
-@Composable
-private fun ControlButton(
-    modifier: Modifier = Modifier,
-    title: String,
-    icon: ImageVector,
-    onClick: () -> Unit,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
-    iconTint: Color = MaterialTheme.colorScheme.onSurface,
-) {
-    Surface(
-        modifier =
-            modifier
-                .clip(RoundedCornerShape(20.dp))
-                .clickable(onClick = onClick),
-        shape = RoundedCornerShape(20.dp),
-        color = containerColor.copy(alpha = 0.72f),
-        tonalElevation = 2.dp,
-    ) {
-        Column(
-            modifier = Modifier.padding(vertical = 16.dp, horizontal = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Icon(
-                icon,
-                contentDescription = title,
-                tint = iconTint,
-                modifier = Modifier.size(24.dp),
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                title,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
             )
         }
     }

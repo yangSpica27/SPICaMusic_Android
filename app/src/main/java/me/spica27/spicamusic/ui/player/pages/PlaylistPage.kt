@@ -146,7 +146,6 @@ import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.HazeColorEffect
 import dev.chrisbanes.haze.blur.hazeBlur
 import dev.chrisbanes.haze.glass.GlassStyle
-import dev.chrisbanes.haze.glass.OpticalSizeValue
 import dev.chrisbanes.haze.glass.hazeGlass
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.CoroutineScope
@@ -157,7 +156,9 @@ import me.spica27.spicamusic.App
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.artwork.artwork
 import me.spica27.spicamusic.player.api.PlayMode
+import me.spica27.spicamusic.ui.glass.DockedBarGlassOptics
 import me.spica27.spicamusic.ui.glass.LocalLiquidGlassConfig
+import me.spica27.spicamusic.ui.glass.glassRimHighlightIntensity
 import me.spica27.spicamusic.ui.navigation.ConfirmationDialogRoute
 import me.spica27.spicamusic.ui.navigation.LocalBackStack
 import me.spica27.spicamusic.ui.navigation.TextInputDialogRoute
@@ -1063,12 +1064,14 @@ private fun QueueTopBar(
 ) {
     val backgroundModifier =
         if (LocalLiquidGlassConfig.current.enabled) {
+            val rimIntensity = glassRimHighlightIntensity()
             val style =
-                remember(chromeColor) {
+                remember(chromeColor, rimIntensity) {
                     GlassStyle.clear.then {
                         shape(RoundedCornerShape(0.dp))
                         lightPosition(Alignment.TopStart)
-                        optics { copy(blurRadius = OpticalSizeValue.Fixed(18.dp)) }
+                        rimHighlight(intensity = rimIntensity, width = 1.dp, sides = 0f)
+                        optics(DockedBarGlassOptics)
                         backgroundColor(chromeColor.copy(alpha = 0.16f))
                         tint(chromeColor.copy(alpha = 0.28f))
                     }
