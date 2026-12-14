@@ -70,7 +70,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private val IndicatorInset = 8.dp
-private val GlassIndicatorOverhang = 6.dp
+private val GlassIndicatorOverhang = 2.dp
 
 /** 两种布局共用导航交互，悬浮布局与迷你播放器共享页面玻璃背景。 */
 @Composable
@@ -92,6 +92,7 @@ internal fun HomeNavigationBar(
     val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
     val density = LocalDensity.current
     val colors = MaterialTheme.colorScheme
+    val selectedColor = appearance.accentColor(colors)
     val glassBackdrop =
         hazeState?.takeIf {
             glassEnabled && appearance.isFloating && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
@@ -186,7 +187,7 @@ internal fun HomeNavigationBar(
         ) {
             pages.forEach { page ->
                 val selected = page == selectedPage
-                val color = if (selected) colors.primary else colors.onSurfaceVariant
+                val color = if (selected) selectedColor else colors.onSurfaceVariant
                 Column(
                     Modifier
                         .weight(1f)
@@ -202,7 +203,7 @@ internal fun HomeNavigationBar(
                             if (lensVisible) {
                                 Modifier.graphicsLayer {
                                     val proximity = (1f - abs(indicator.position - page.ordinal)).coerceIn(0f, 1f)
-                                    val scale = 1f + 0.12f * proximity * press.value.coerceIn(0f, 1f)
+                                    val scale = 1f + 0.06f * proximity * press.value.coerceIn(0f, 1f)
                                     scaleX = scale
                                     scaleY = scale
                                 }
@@ -249,7 +250,7 @@ internal fun HomeNavigationBar(
                             val stretch = (abs(indicator.velocity) / 6f).coerceIn(0f, 1f) * progress
                             val widthScale =
                                 if (glassIndicator) {
-                                    1f + 0.25f * progress + 0.06f * stretch
+                                    1f + 0.12f * progress + 0.04f * stretch
                                 } else {
                                     1f + 0.035f * progress + 0.025f * stretch
                                 }

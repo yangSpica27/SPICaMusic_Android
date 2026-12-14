@@ -8,7 +8,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.ExperimentalHazeApi
 import dev.chrisbanes.haze.HazeInput
@@ -20,14 +23,16 @@ import dev.chrisbanes.haze.glass.OpticalSizeValue
 import dev.chrisbanes.haze.glass.hazeGlass
 import me.spica27.spicamusic.ui.glass.DockedBarGlassOptics
 import me.spica27.spicamusic.ui.glass.glassRimHighlightIntensity
+import me.spica27.spicamusic.ui.theme.LayoutTokens
 import me.spica27.spicamusic.ui.theme.Spacing
 
 internal object FloatingBarDefaults {
-    val HorizontalMargin = Spacing.Medium
+    val HorizontalMargin = LayoutTokens.MusicHeaderHorizontalPadding
     val BottomMargin = Spacing.Medium
     val Gap = Spacing.Small
-    val CornerRadius = 36.dp
+    val CornerRadius = 24.dp
     val Shape = RoundedCornerShape(CornerRadius)
+    val CardShadow = Shadow(radius = 10.dp, color = Color.Black.copy(alpha = 0.05f), offset = DpOffset(0.dp, 2.dp))
 }
 
 internal object NavigationBarLensSource
@@ -44,7 +49,8 @@ internal fun Modifier.playerBarSurface(
     shape: RoundedCornerShape,
     isFloating: Boolean,
 ): Modifier {
-    val clipped = clip(shape)
+    val surface = if (isFloating) dropShadow(shape, FloatingBarDefaults.CardShadow) else this
+    val clipped = surface.clip(shape)
     if (!glassEnabled || hazeState == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
         return clipped.background(containerColor)
     }
@@ -62,7 +68,7 @@ internal fun Modifier.playerBarSurface(
                     optics(DockedBarGlassOptics)
                 }
                 backgroundColor(containerColor.copy(alpha = 0.16f))
-                tint(containerColor.copy(alpha = 0.28f))
+                tint(containerColor.copy(alpha = if (isFloating) 0.8f else 0.28f))
             }
         }
     return clipped.hazeGlass(

@@ -16,6 +16,7 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -39,7 +40,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -65,6 +65,7 @@ import me.spica27.spicamusic.R
 import me.spica27.spicamusic.common.entity.BottomBarLayout
 import me.spica27.spicamusic.ui.theme.EaseOutEmphasized
 import me.spica27.spicamusic.ui.theme.LocalReducedMotion
+import me.spica27.spicamusic.ui.theme.Spacing
 import kotlin.math.roundToInt
 
 private const val MiniPlayerFadeEnd = 0.3f
@@ -134,7 +135,6 @@ internal fun HomePlayerScaffold(
     val leftInset = if (appearance.isFloating) horizontalMargin + safeInsets.getLeft(density, layoutDirection) else 0f
     val rightInset = if (appearance.isFloating) horizontalMargin + safeInsets.getRight(density, layoutDirection) else 0f
     val miniPlayerGap = with(density) { appearance.gap.toPx() }
-    val navigationBottomPadding = safeInsets.getBottom(density) + with(density) { appearance.bottomMargin.toPx() }
     val measurements = remember { PlayerLayoutMeasurements() }
     val layoutState = remember { SubcomposeLayoutState(SubcomposeSlotReusePolicy(1)) }
     val progress = remember(sheetState) { { sheetState.progress } }
@@ -207,7 +207,7 @@ internal fun HomePlayerScaffold(
             }
         }
     val navigationSlot: @Composable () -> Unit =
-        remember(keyboardVisible, navigationBar, appearance, colors.surface, navigationBottomPadding, enter, exit, hiddenSemantics) {
+        remember(keyboardVisible, navigationBar, appearance, colors.surface, enter, exit, hiddenSemantics) {
             {
                 Box(
                     hiddenSemantics.graphicsLayer {
@@ -220,27 +220,8 @@ internal fun HomePlayerScaffold(
                         Box(
                             Modifier
                                 .fillMaxWidth()
-                                .then(
-                                    if (appearance.isFloating) {
-                                        Modifier.drawBehind {
-                                            // 悬浮栏下方渐隐至主题底色，衔接系统手势区。
-                                            val fadeStart = (size.height - navigationBottomPadding - 24.dp.toPx()).coerceAtLeast(0f)
-                                            val fadeEnd = size.height - navigationBottomPadding + appearance.bottomMargin.toPx()
-                                            drawRect(
-                                                brush =
-                                                    Brush.verticalGradient(
-                                                        listOf(colors.surface.copy(alpha = 0f), colors.surface),
-                                                        startY = fadeStart,
-                                                        endY = fadeEnd,
-                                                    ),
-                                                topLeft = Offset(0f, fadeStart),
-                                                size = Size(size.width, size.height - fadeStart),
-                                            )
-                                        }
-                                    } else {
-                                        Modifier.background(colors.surface)
-                                    },
-                                ).windowInsetsPadding(
+                                .then(if (appearance.isFloating) Modifier else Modifier.background(colors.surface))
+                                .windowInsetsPadding(
                                     WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
                                 ).padding(
                                     start = appearance.horizontalMargin,
@@ -301,12 +282,31 @@ internal fun HomePlayerScaffold(
         measurements.height = height
         measurements.miniPlayerHeight = mini.height
         measurements.navigationHeight = navigation.height
-        val padding = PaddingValues(bottom = (mini.height + navigation.height).toDp())
+        val bottomPadding = (mini.height + navigation.height).toDp()
+        val padding = PaddingValues(bottom = bottomPadding)
         // 按底栏实测高度设置页面留白。
         val page =
             subcompose(PlayerLayoutSlot.Page) {
                 Box(Modifier.fillMaxSize().consumeWindowInsets(padding)) {
                     Box(hiddenSemantics.fillMaxSize()) { content(padding) }
+                    if (appearance.isFloating && bottomPadding > 0.dp) {
+                        // 渐隐覆盖两栏之间的空隙，放在页面采样源之外，保留玻璃折射的细节。
+                        val fade =
+                            remember(colors.surface) {
+                                Brush.verticalGradient(
+                                    0f to colors.surface.copy(alpha = 0f),
+                                    0.42f to colors.surface.copy(alpha = 0.88f),
+                                    0.7f to colors.surface,
+                                )
+                            }
+                        Spacer(
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .height(bottomPadding + Spacing.Large)
+                                .drawBehind { drawRect(fade, alpha = (1f - progress() / NavigationFadeEnd).coerceIn(0f, 1f)) },
+                        )
+                    }
                     if (sheetVisible) {
                         Box(
                             Modifier

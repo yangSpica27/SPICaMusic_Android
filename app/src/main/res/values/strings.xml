@@ -336,6 +336,7 @@
   <string name="remove_from_favorites">Remove from Favorites</string>
   <string name="add_to_queue">Add to Queue</string>
   <string name="now_playing_indicator">Now Playing</string>
+  <string name="playback_paused_indicator">Paused</string>
   <string name="multi_select_count_format">%d selected</string>
   <string name="items_selected">Items selected</string>
   <string name="playlist_count_format">Playlist (%d)</string>

@@ -5,18 +5,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.rounded.Pause
@@ -30,7 +27,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,7 +42,10 @@ import me.spica27.spicamusic.R
 import me.spica27.spicamusic.artwork.MusicArtwork
 import me.spica27.spicamusic.common.entity.BottomBarLayout
 import me.spica27.spicamusic.ui.glass.LocalLiquidGlassConfig
+import me.spica27.spicamusic.ui.theme.Spacing
 import me.spica27.spicamusic.ui.widget.AudioCover
+
+private val ProgressHeight = 2.dp
 
 @Composable
 internal fun MiniPlayerBar(
@@ -63,69 +66,75 @@ internal fun MiniPlayerBar(
     val appearance = BottomBarAppearance.forLayout(layout)
     val container = appearance.miniPlayerContainerColor(colors)
     val foreground = appearance.miniPlayerContentColor(colors)
-    Column(
-        modifier
-            .fillMaxWidth()
-            .playerBarSurface(hazeState, container, glassEnabled, appearance.miniPlayerShape, appearance.isFloating)
-            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.open_player), onClick = onExpand),
-    ) {
-        Row(
-            Modifier
+    val floating = appearance.isFloating
+    val secondary = if (floating) colors.onSurfaceVariant else foreground.copy(alpha = 0.72f)
+    val progressColor = if (floating) appearance.accentColor(colors) else foreground.copy(alpha = 0.7f)
+    Row(
+        modifier =
+            modifier
                 .fillMaxWidth()
+                .playerBarSurface(hazeState, container, glassEnabled, appearance.miniPlayerShape, floating)
+                .clickable(role = Role.Button, onClickLabel = stringResource(R.string.open_player), onClick = onExpand)
+                .miniPlayerProgress(progress, floating, foreground.copy(alpha = 0.12f), progressColor)
                 .then(
-                    if (appearance.isFloating) {
+                    if (floating) {
                         Modifier
                     } else {
-                        Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                        // 传统布局的进度线独占一行，悬浮布局则绘制在卡片的底部留白内。
+                        Modifier
+                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                            .padding(bottom = ProgressHeight)
                     },
                 ).heightIn(min = appearance.miniPlayerMinHeight)
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            AudioCover(artwork = artwork, modifier = Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, color = foreground, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    artist,
-                    color = foreground.copy(alpha = 0.72f),
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                .padding(appearance.miniPlayerPadding),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(if (floating) 10.dp else 12.dp),
+    ) {
+        AudioCover(artwork = artwork, modifier = Modifier.size(44.dp).clip(appearance.coverShape))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, color = foreground, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(artist, color = secondary, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(if (floating) 0.dp else 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onOpenQueue, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.AutoMirrored.Filled.PlaylistPlay, stringResource(R.string.queue), tint = if (floating) secondary else foreground)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onOpenQueue, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.AutoMirrored.Filled.PlaylistPlay, stringResource(R.string.queue), tint = foreground)
-                }
-                IconButton(
-                    onClick = onPlayPause,
-                    modifier = Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(colors.primary),
-                ) {
-                    Icon(
-                        if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        stringResource(if (isPlaying) R.string.pause else R.string.play),
-                        tint = colors.onPrimary,
-                    )
-                }
+            IconButton(onClick = onPlayPause, modifier = Modifier.size(48.dp), shape = appearance.playButtonShape) {
+                Icon(
+                    if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    stringResource(if (isPlaying) R.string.pause else R.string.play),
+                    modifier =
+                        Modifier
+                            .background(colors.primary, appearance.playButtonShape)
+                            .padding(appearance.playIconPadding)
+                            .size(24.dp),
+                    tint = colors.onPrimary,
+                )
             }
         }
-        Spacer(
-            Modifier.fillMaxWidth().height(2.dp).drawBehind {
-                drawRect(foreground.copy(alpha = 0.12f))
-                val width = size.width * progress().let { if (it.isFinite()) it.coerceIn(0f, 1f) else 0f }
-                val left = if (layoutDirection == LayoutDirection.Ltr) 0f else size.width - width
-                drawRect(
-                    foreground.copy(alpha = 0.7f),
-                    topLeft =
-                        androidx.compose.ui.geometry
-                            .Offset(left, 0f),
-                    size = Size(width, size.height),
-                )
-            },
-        )
     }
 }
+
+private fun Modifier.miniPlayerProgress(
+    progress: () -> Float,
+    floating: Boolean,
+    trackColor: Color,
+    progressColor: Color,
+): Modifier =
+    drawBehind {
+        val inset = if (floating) FloatingBarDefaults.CornerRadius.toPx() else 0f
+        val bottom = if (floating) Spacing.ExtraSmall.toPx() else 0f
+        val height = ProgressHeight.toPx()
+        val width = (size.width - 2f * inset).coerceAtLeast(0f)
+        val top = size.height - bottom - height
+        val radius = if (floating) CornerRadius(height / 2f) else CornerRadius.Zero
+        drawRoundRect(trackColor, Offset(inset, top), Size(width, height), radius)
+        val fraction = progress()
+        if (!fraction.isFinite() || fraction <= 0f) return@drawBehind
+        val played = width * fraction.coerceAtMost(1f)
+        val left = if (layoutDirection == LayoutDirection.Ltr) inset else inset + width - played
+        drawRoundRect(progressColor, Offset(left, top), Size(played, height), radius)
+    }
 
 @Preview(widthDp = 360)
 @Composable

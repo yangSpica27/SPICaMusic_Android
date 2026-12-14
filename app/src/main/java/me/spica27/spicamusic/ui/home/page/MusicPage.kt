@@ -9,6 +9,7 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
@@ -16,8 +17,10 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
@@ -28,6 +31,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.stopScroll
@@ -41,7 +45,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -58,7 +61,6 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -79,6 +81,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -93,6 +96,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -107,6 +113,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -115,7 +122,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -128,6 +137,7 @@ import me.spica27.spicamusic.artwork.artwork
 import me.spica27.spicamusic.common.entity.Album
 import me.spica27.spicamusic.common.entity.Artist
 import me.spica27.spicamusic.common.entity.Song
+import me.spica27.spicamusic.ui.basic_widget.SongRowPlayback
 import me.spica27.spicamusic.ui.dialog.SortMenuOption
 import me.spica27.spicamusic.ui.home.HomeViewModel
 import me.spica27.spicamusic.ui.navigation.AlbumDetailRoute
@@ -307,7 +317,9 @@ fun MusicPage(
 
     val allSongs by homeViewModel.allSongs.collectAsStateWithLifecycle()
     val currentMediaItem by playerViewModel.currentMediaItem.collectAsStateWithLifecycle()
-    val playingMediaId = currentMediaItem?.mediaId
+    val currentMediaId = currentMediaItem?.mediaId
+    // 与迷你播放器共用防抖后的状态，过滤切歌时短暂的停播回调。
+    val isPlaying by playerViewModel.isPlaying.collectAsStateWithLifecycle()
 
     // 专辑与艺人由应用按标签建立，同一位艺人的不同写法、多艺人署名都已合并
     val albums by homeViewModel.albums.collectAsStateWithLifecycle()
@@ -727,7 +739,12 @@ fun MusicPage(
                             ) { index, song ->
                                 MusicSongRow(
                                     song = song,
-                                    isPlaying = playingMediaId == song.mediaStoreId.toString(),
+                                    playback =
+                                        when {
+                                            currentMediaId != song.mediaStoreId.toString() -> SongRowPlayback.None
+                                            isPlaying -> SongRowPlayback.CurrentPlaying
+                                            else -> SongRowPlayback.CurrentPaused
+                                        },
                                     onClick = {
                                         if (showingSearch) dismissKeyboard()
                                         playerViewModel.updatePlaylistWithSongs(
@@ -1180,22 +1197,23 @@ private fun MusicSortButton(
     }
 }
 
-/** 通栏歌曲行：播放中标题转主题色、行尾换律动条 */
+/** 当前曲目保持高亮，播放与暂停只改变行尾指示器。 */
 @Composable
 private fun MusicSongRow(
     song: Song,
-    isPlaying: Boolean,
+    playback: SongRowPlayback,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
+    val isCurrent = playback != SongRowPlayback.None
     val highlight by animateColorAsState(
-        targetValue = if (isPlaying) colors.primaryContainer.copy(alpha = 0.35f) else colors.primaryContainer.copy(alpha = 0.0f),
+        targetValue = colors.primaryContainer.copy(alpha = if (isCurrent) 0.35f else 0f),
         label = "musicSongHighlight",
     )
     val titleColor by animateColorAsState(
-        targetValue = if (isPlaying) colors.primary else colors.onSurface,
+        targetValue = if (isCurrent) colors.primary else colors.onSurface,
         label = "musicSongTitle",
     )
     Row(
@@ -1239,7 +1257,9 @@ private fun MusicSongRow(
             )
         }
         AnimatedContent(
-            targetState = isPlaying,
+            // 播放与暂停复用指示器，切歌时旧行按退场前的状态淡出。
+            targetState = playback,
+            contentKey = { it != SongRowPlayback.None },
             transitionSpec = {
                 (
                     fadeIn(tween(durationMillis = 200, easing = EaseOutEmphasized)) +
@@ -1254,9 +1274,12 @@ private fun MusicSongRow(
                     )
             },
             label = "musicSongTrailing",
-        ) { playing ->
-            if (playing) {
-                PlayingBarsIndicator(modifier = Modifier.widthIn(min = 36.dp))
+        ) { state ->
+            if (state != SongRowPlayback.None) {
+                PlayingBarsIndicator(
+                    isPlaying = state == SongRowPlayback.CurrentPlaying,
+                    modifier = Modifier.widthIn(min = 36.dp),
+                )
             } else {
                 Text(
                     text = song.getFormattedDuration(),
@@ -1366,43 +1389,79 @@ private fun MusicArtistRow(
     }
 }
 
-/** 播放中指示：三根错相起伏的竖条，降级动效时静止 */
+private const val PAUSE_TRANSITION_MILLIS = 300
+private const val PAUSE_STAGGER_MILLIS = 30
+private val stillBarHeights = floatArrayOf(8f, 13f, 6f)
+private val pausedBarHeights = floatArrayOf(3f, 6f, 12f)
+private val pausedBarAlphas = floatArrayOf(0.38f, 0.68f, 1f)
+private val barSettleEasing = CubicBezierEasing(0.24f, 0.88f, 0.34f, 1.28f)
+
+/** 暂停时每根律动条分成一对，中央保留暂停符号，两侧波纹依次回落。 */
 @Composable
-private fun PlayingBarsIndicator(modifier: Modifier = Modifier) {
+private fun PlayingBarsIndicator(
+    isPlaying: Boolean,
+    modifier: Modifier = Modifier,
+) {
     val reducedMotion = LocalReducedMotion.current
-    val transition = rememberInfiniteTransition(label = "musicPlayingBars")
-    val barHeights =
-        List(3) { i ->
-            transition.animateFloat(
-                initialValue = 4f,
-                targetValue = 14f,
-                animationSpec =
-                    infiniteRepeatable(
-                        animation =
-                            tween(
-                                durationMillis = 420 + i * 130,
-                                easing = FastOutSlowInEasing,
-                            ),
-                        repeatMode = RepeatMode.Reverse,
-                    ),
-                label = "bar$i",
-            )
+    val color = MaterialTheme.colorScheme.primary
+    val description = stringResource(if (isPlaying) R.string.now_playing_indicator else R.string.playback_paused_indicator)
+    val pauseProgress =
+        animateFloatAsState(
+            targetValue = if (isPlaying) 0f else 1f,
+            animationSpec = if (reducedMotion) snap() else tween(PAUSE_TRANSITION_MILLIS, easing = LinearEasing),
+            label = "musicWaveToPause",
+        )
+    // 波纹落定就移除无限动画，每帧的高度只在绘制时读取。
+    val waveVisible by remember { derivedStateOf { pauseProgress.value < 1f } }
+    val heights =
+        if (!reducedMotion && waveVisible) {
+            val transition = rememberInfiniteTransition(label = "musicPlayingBars")
+            List(3) { index ->
+                transition.animateFloat(
+                    initialValue = 4f,
+                    targetValue = 14f,
+                    animationSpec =
+                        infiniteRepeatable(
+                            animation = tween(durationMillis = 420 + index * 130, easing = FastOutSlowInEasing),
+                            repeatMode = RepeatMode.Reverse,
+                        ),
+                    label = "bar$index",
+                )
+            }
+        } else {
+            null
         }
-    val staticHeights = listOf(8f, 13f, 6f)
-    Row(
-        modifier = modifier.height(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.End),
-        verticalAlignment = Alignment.Bottom,
-    ) {
-        barHeights.forEachIndexed { index, heightAnim ->
-            val barHeight = if (reducedMotion) staticHeights[index] else heightAnim.value
-            Box(
-                Modifier
-                    .width(3.dp)
-                    .height(barHeight.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(MaterialTheme.colorScheme.primary),
-            )
+
+    Box(modifier.semantics { stateDescription = description }, contentAlignment = Alignment.CenterEnd) {
+        Canvas(Modifier.size(width = 28.dp, height = 16.dp)) {
+            val pause = pauseProgress.value
+            val spread = FastOutSlowInEasing.transform(pause)
+            val elapsed = pause * PAUSE_TRANSITION_MILLIS
+            val barDuration = PAUSE_TRANSITION_MILLIS - 2 * PAUSE_STAGGER_MILLIS
+            val barWidth = 3.dp.toPx()
+            val step = 5.dp.toPx()
+            repeat(6) { index ->
+                val echo = index % 2 == 0
+                if (echo && pause == 0f) return@repeat
+                val source = index / 2
+                val level = minOf(index, 5 - index)
+                val waveHeight = (heights?.get(source)?.value ?: stillBarHeights[source]).dp.toPx()
+                val restHeight = pausedBarHeights[level].dp.toPx()
+                val delay = (2 - level) * PAUSE_STAGGER_MILLIS
+                val time = ((elapsed - delay) / barDuration).coerceIn(0f, 1f)
+                val settle = barSettleEasing.transform(time)
+                val height = lerp(waveHeight, restHeight, settle)
+                val start = lerp(size.width - barWidth - (2 - source) * step, index * step, spread)
+                val left = if (layoutDirection == LayoutDirection.Ltr) start else size.width - barWidth - start
+                val top = lerp(size.height - waveHeight, (size.height - restHeight) / 2f, settle)
+                drawRoundRect(
+                    color = color,
+                    topLeft = Offset(left, top),
+                    size = Size(barWidth, height),
+                    cornerRadius = CornerRadius(barWidth / 2f),
+                    alpha = lerp(if (echo) 0f else 1f, pausedBarAlphas[level], spread),
+                )
+            }
         }
     }
 }

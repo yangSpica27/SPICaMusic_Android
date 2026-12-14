@@ -337,6 +337,7 @@
   <string name="remove_from_favorites">取消收藏</string>
   <string name="add_to_queue">添加到播放列表</string>
   <string name="now_playing_indicator">正在播放</string>
+  <string name="playback_paused_indicator">已暂停</string>
   <string name="multi_select_count_format">已选择 %d 项</string>
   <string name="items_selected">已选中</string>
   <string name="playlist_count_format">播放列表 (%d)</string>

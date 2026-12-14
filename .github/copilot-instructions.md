@@ -6,10 +6,10 @@
 - Release 构建：`./gradlew :app:assembleRelease`
 - Kotlin 格式化与检查：`./gradlew :app:ktlintFormat`、`./gradlew :app:ktlintCheck`
 - App 单元测试：`./gradlew :app:testDebugUnitTest`
-- 单个单元测试：`./gradlew :app:testDebugUnitTest --tests "me.spica27.spicamusic.ExampleUnitTest"`
+- 运行单元测试类 `./gradlew :app:testDebugUnitTest --tests "me.spica27.spicamusic.ui.widget.SpringOverscrollMotionTest"`
 - 连接设备/模拟器的仪器测试：`./gradlew :app:connectedDebugAndroidTest`
-- 单个仪器测试：`./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.spica27.spicamusic.ExampleInstrumentedTest`
-- 其他模块也有 `:common:testDebugUnitTest`、`:feature-library-data:testDebugUnitTest`、`:feature-player-data:testDebugUnitTest`、`:feature-lyrics-data:testDebugUnitTest` 任务，但当前仓库里实际提交的测试源码只在 `app/src/test` 和 `app/src/androidTest`。
+- 运行仪器测试类 `./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.spica27.spicamusic.ui.widget.SpringOverscrollTest`
+- 其他模块的单元测试可分别运行 `:common:testDebugUnitTest`、`:feature-library-data:testDebugUnitTest`、`:feature-player-data:testDebugUnitTest`、`:feature-lyrics-domain:testDebugUnitTest` 等任务。
 - `app` 模块在 `preBuild` 前自动依赖 `:app:ktlintFormat`，所以构建 app 时会先格式化 Kotlin 源码。
 - 版本号来自 `gradle.properties`：`versionCode = MAJOR_VERSION * 1_000_000 + MINOR_VERSION * 10_000 + BUILD_VERSION`；如需递增构建号，仓库里已有 `incrementBuildNumber` 任务。
 - README 当前要求 Android Studio Narwhal 2025.1.1+ / JDK 21+；`app` 模块实际配置为 `compileSdk 37`、`minSdk 29`、`targetSdk 37`。
