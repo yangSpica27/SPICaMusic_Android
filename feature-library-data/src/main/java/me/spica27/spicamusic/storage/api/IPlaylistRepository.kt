@@ -72,6 +72,12 @@ interface IPlaylistRepository {
      */
     suspend fun deletePlaylist(id: Long)
 
+    /** 在同一事务中删除歌单及其关联，不删除曲库中的歌曲。 */
+    suspend fun deletePlaylists(playlistIds: List<Long>)
+
+    /** 按传入的歌单顺序合并到新歌单，重复歌曲只保留第一次出现的位置。 */
+    suspend fun mergePlaylists(playlistIds: List<Long>, name: String): Long
+
     /**
      * 重命名歌单
      */

@@ -131,6 +131,7 @@ fun appEntryProvider(): (Route) -> NavEntry<Route> =
                             label = key.label,
                             confirmLabel = key.confirmLabel,
                             dismissLabel = key.dismissLabel,
+                            supportingText = key.supportingText,
                             onConfirm = key.onConfirm,
                         )
                     }

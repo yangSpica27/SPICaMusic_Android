@@ -166,6 +166,7 @@ class TextInputDialogRoute(
     val label: String,
     val confirmLabel: String,
     val dismissLabel: String,
+    val supportingText: String? = null,
     val onConfirm: (String, dismiss: () -> Unit) -> Unit,
 ) : DialogRoute
 

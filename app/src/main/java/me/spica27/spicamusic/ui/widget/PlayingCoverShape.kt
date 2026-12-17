@@ -2,136 +2,128 @@ package me.spica27.spicamusic.ui.widget
 
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.rememberTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Matrix
-import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.asComposePath
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.util.lerp
 import androidx.graphics.shapes.CornerRounding
 import androidx.graphics.shapes.Morph
+import androidx.graphics.shapes.MutableCubic
 import androidx.graphics.shapes.RoundedPolygon
 import androidx.graphics.shapes.star
-import androidx.graphics.shapes.toPath
 import me.spica27.spicamusic.ui.theme.EaseOutEmphasized
+import me.spica27.spicamusic.ui.theme.Shapes
 
-@Composable
-fun rememberPlayingCoverShape(isPlaying: Boolean): Shape {
-    val playProgress by animateFloatAsState(
-        targetValue = if (isPlaying) 1f else 0f,
-        animationSpec = tween(durationMillis = 180, easing = EaseOutEmphasized),
-        label = "playingCoverPlayProgress",
+private const val MORPH_MILLIS = 1_600
+private const val ROTATION_MILLIS = 6_200
+private const val PLAY_TRANSITION_MILLIS = 180
+
+// 沿用旧迷你播放条的三瓣、四瓣轮廓。曲线匹配只做一次，各行只保存自己的绘制缓冲。
+private val coverMorph by lazy {
+    val rounding = CornerRounding(radius = 0.2f, smoothing = 0.3f)
+    Morph(
+        RoundedPolygon.star(3, rounding = rounding),
+        RoundedPolygon.star(4, rounding = rounding),
     )
-
-    val circle =
-        remember {
-            RoundedPolygon(
-                numVertices = 16,
-                rounding = CornerRounding(radius = 1f),
-            )
-        }
-    val shape1 =
-        remember {
-            RoundedPolygon.star(
-                3,
-                rounding = CornerRounding(smoothing = 0.3f, radius = .2f),
-            )
-        }
-    val shape2 =
-        remember {
-            RoundedPolygon.star(
-                4,
-                rounding = CornerRounding(smoothing = 0.3f, radius = .2f),
-            )
-        }
-    val circleToTriangle = remember(circle, shape1) { Morph(circle, shape1) }
-    val triangleToQuadrilateral = remember(shape1, shape2) { Morph(shape1, shape2) }
-
-    // 只有在播放（或播放↔暂停过渡尚未结束）时才驱动无限形变/旋转。
-    val isMorphing = isPlaying || playProgress > 0.001f
-    if (!isMorphing) {
-        return remember(circleToTriangle, triangleToQuadrilateral) {
-            PlayingCoverShape(
-                circleToTriangle = circleToTriangle,
-                triangleToQuadrilateral = triangleToQuadrilateral,
-                playProgress = 0f,
-                polygonProgress = 0f,
-                rotationProgress = 0f,
-            )
-        }
-    }
-
-    val infiniteTransition = rememberInfiniteTransition(label = "playingCoverMorph")
-    val polygonProgress by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec =
-            infiniteRepeatable(
-                animation = tween(durationMillis = 1600, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse,
-            ),
-        label = "playingCoverPolygonProgress",
-    )
-
-    val rotationProgress by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec =
-            infiniteRepeatable(
-                animation = tween(durationMillis = 6200, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart,
-            ),
-        label = "playingCoverRotationProgress",
-    )
-
-    return remember(circleToTriangle, triangleToQuadrilateral, playProgress, polygonProgress, rotationProgress) {
-        PlayingCoverShape(
-            circleToTriangle = circleToTriangle,
-            triangleToQuadrilateral = triangleToQuadrilateral,
-            playProgress = playProgress,
-            polygonProgress = polygonProgress,
-            rotationProgress = rotationProgress,
-        )
-    }
 }
 
-private class PlayingCoverShape(
-    private val circleToTriangle: Morph,
-    private val triangleToQuadrilateral: Morph,
-    private val playProgress: Float,
-    private val polygonProgress: Float,
-    private val rotationProgress: Float = 0f,
-) : Shape {
-    override fun createOutline(
-        size: Size,
-        layoutDirection: LayoutDirection,
-        density: Density,
-    ): Outline {
-        val normalizedPlayProgress = playProgress.coerceIn(0f, 1f)
-        val morph =
-            if (normalizedPlayProgress < 0.999f) {
-                circleToTriangle.toPath(progress = normalizedPlayProgress)
-            } else {
-                triangleToQuadrilateral.toPath(progress = polygonProgress.coerceIn(0f, 1f))
+/** 只转动裁剪轮廓，封面画面始终保持正向。 */
+@Composable
+internal fun Modifier.playingCover(
+    isPlaying: Boolean,
+    animate: Boolean,
+): Modifier {
+    val playing = remember { MutableTransitionState(false) }
+    playing.targetState = isPlaying
+    if (!isPlaying && (!animate || playing.isIdle)) return clip(Shapes.MediumCornerBasedShape)
+
+    val transition = if (animate) rememberTransition(playing, label = "coverPlayback") else null
+    val reveal =
+        transition?.animateFloat(
+            transitionSpec = { tween(PLAY_TRANSITION_MILLIS, easing = EaseOutEmphasized) },
+            label = "coverReveal",
+        ) { if (it) 1f else 0f }
+    val loop = if (animate) rememberInfiniteTransition(label = "coverLoop") else null
+    val morphProgress =
+        loop?.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec =
+                infiniteRepeatable(
+                    animation = tween(MORPH_MILLIS, easing = FastOutSlowInEasing),
+                    repeatMode = RepeatMode.Reverse,
+                ),
+            label = "coverPetals",
+        )
+    val rotation =
+        loop?.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(tween(ROTATION_MILLIS, easing = LinearEasing)),
+            label = "coverRotation",
+        )
+
+    // 隔离正在播放的封面，用抗锯齿的反向蒙版裁边，不影响所在行的高亮底色。
+    return graphicsLayer {
+        shape = Shapes.MediumCornerBasedShape
+        clip = true
+        compositingStrategy = CompositingStrategy.Offscreen
+    }.drawWithCache {
+        val morph = coverMorph
+        val bounds = morph.calculateMaxBounds()
+        val playingScale = size.minDimension / (bounds[2] - bounds[0])
+        // 星形内半径为 0.5，展开到可覆盖矩形对角线时即可完全显示原封面。
+        val idleScale = size.maxDimension * 1.5f
+        val frame = Rect(Offset.Zero, size)
+        val path = Path().apply { fillType = PathFillType.EvenOdd }
+        val cubic = MutableCubic()
+        val matrix = Matrix()
+        onDrawWithContent {
+            // 仅在绘制阶段读取动画。暂停时从当前轮廓向外展开，避免先跳回三瓣。
+            val scale = lerp(idleScale, playingScale, reveal?.value ?: 1f)
+            path.rewind()
+            var first = true
+            morph.forEachCubic(morphProgress?.value ?: 1f, cubic) { curve ->
+                if (first) {
+                    path.moveTo(curve.anchor0X, curve.anchor0Y)
+                    first = false
+                }
+                path.cubicTo(
+                    curve.control0X,
+                    curve.control0Y,
+                    curve.control1X,
+                    curve.control1Y,
+                    curve.anchor1X,
+                    curve.anchor1Y,
+                )
             }
-        val path = morph.asComposePath()
-        val matrix =
-            Matrix().apply {
-                scale(size.width / 2f, size.height / 2f)
-                translate(1f, 1f)
-                rotateZ(rotationProgress * 360f)
-            }
-        path.transform(matrix)
-        return Outline.Generic(path)
+            path.close()
+            matrix.reset()
+            matrix.translate(center.x, center.y)
+            matrix.rotateZ(rotation?.value ?: 0f)
+            matrix.scale(scale, scale)
+            path.transform(matrix)
+            path.addRect(frame)
+            drawContent()
+            drawPath(path, Color.Black, blendMode = BlendMode.Clear)
+        }
     }
 }

@@ -30,6 +30,7 @@ class PlaylistRepositoryImpl(
         private const val PAGE_SIZE = 30
         private const val PREFETCH_DISTANCE = 10
         private const val SORT_ORDER_SCALE = 1_000_000L
+        private const val PLAYLIST_BATCH_SIZE = 900
     }
 
     override fun getAllPlaylistsPagingFlow(): Flow<PagingData<Playlist>> = Pager(
@@ -93,8 +94,45 @@ class PlaylistRepositoryImpl(
         playlistDao.insertPlaylistAndGetId(PlaylistEntity(playlistName = name))
     }
 
-    override suspend fun deletePlaylist(id: Long) = withContext(Dispatchers.IO) {
-        playlistDao.deleteById(id)
+    override suspend fun deletePlaylist(id: Long) = deletePlaylists(listOf(id))
+
+    override suspend fun deletePlaylists(playlistIds: List<Long>) = withContext(Dispatchers.IO) {
+        if (playlistIds.isEmpty()) return@withContext
+        database.withTransaction {
+            // 关联表没有级联删除。分批绑定参数，兼容 SQLite 的变量数量上限。
+            playlistIds.chunked(PLAYLIST_BATCH_SIZE).forEach { ids ->
+                playlistDao.deleteEntriesByPlaylistIds(ids)
+                playlistDao.deletePlaylistIdentities(ids)
+                playlistDao.deleteByIds(ids)
+            }
+        }
+    }
+
+    override suspend fun mergePlaylists(playlistIds: List<Long>, name: String): Long =
+        withContext(Dispatchers.IO) {
+            val ids = playlistIds.distinct()
+            require(ids.size >= 2 && name.isNotBlank())
+            database.withTransaction {
+                check(playlistDao.getPlaylistIds().toSet().containsAll(ids))
+                val mediaIds = linkedSetOf<Long>()
+                ids.forEach { mediaIds.addAll(playlistDao.getMediaIdsByPlaylistId(it)) }
+                val newId = playlistDao.insertPlaylistAndGetId(PlaylistEntity(playlistName = name.trim()))
+                insertSongs(newId, mediaIds)
+                newId
+            }
+        }
+
+    private suspend fun insertSongs(playlistId: Long, mediaIds: Collection<Long>) {
+        val sortOrders = createSortOrders(playlistId, mediaIds.size)
+        playlistDao.insertListItems(
+            mediaIds.mapIndexed { index, mediaId ->
+                PlaylistSongCrossRefEntity(
+                    playlistId = playlistId,
+                    mediaId = mediaId,
+                    sortOrder = sortOrders[index],
+                )
+            },
+        )
     }
 
     override suspend fun renamePlaylist(playlistId: Long, newName: String) =
@@ -138,16 +176,7 @@ class PlaylistRepositoryImpl(
     override suspend fun addSongsToPlaylist(playlistId: Long, mediaIds: List<Long>) =
         withContext(Dispatchers.IO) {
             database.withTransaction {
-                val sortOrders = createSortOrders(playlistId, mediaIds.size)
-                playlistDao.insertListItems(
-                    mediaIds.mapIndexed { index, mediaId ->
-                        PlaylistSongCrossRefEntity(
-                            playlistId = playlistId,
-                            mediaId = mediaId,
-                            sortOrder = sortOrders[index],
-                        )
-                    },
-                )
+                insertSongs(playlistId, mediaIds)
                 playlistDao.setNeedUpdate(playlistId)
             }
         }

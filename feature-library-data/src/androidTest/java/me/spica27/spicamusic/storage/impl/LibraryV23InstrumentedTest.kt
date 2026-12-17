@@ -20,9 +20,11 @@ import me.spica27.spicamusic.storage.impl.entity.PlaylistEntity
 import me.spica27.spicamusic.storage.impl.entity.PlaylistSongCrossRefEntity
 import me.spica27.spicamusic.storage.impl.entity.SongEntity
 import me.spica27.spicamusic.storage.impl.entity.TagStatus
+import me.spica27.spicamusic.storage.impl.entity.TransferIdentityEntity
 import me.spica27.spicamusic.storage.impl.index.IndexPolicy
 import me.spica27.spicamusic.storage.impl.index.TagJson
 import me.spica27.spicamusic.storage.impl.repository.PlayHistoryRepositoryImpl
+import me.spica27.spicamusic.storage.impl.repository.PlaylistRepositoryImpl
 import me.spica27.spicamusic.storage.impl.scanner.AndroidIndexText
 import me.spica27.spicamusic.storage.impl.scanner.ExtractedTags
 import me.spica27.spicamusic.storage.impl.scanner.LibraryWriter
@@ -292,6 +294,44 @@ class LibraryV23InstrumentedTest {
                 },
             )
             assertEquals(listOf(2L, 3L, 4L), db.playlistDao().getCoverMediaStoreIds(playlistId).first())
+        }
+
+    @Test
+    fun mergePlaylistsPreservesSourceOrderAndRemovesDuplicates() =
+        runBlocking {
+            val db = newDatabase()
+            LibraryWriter(db).commit((101L..104L).map { song(it) }, policy = off, reindex = true)
+            val repository = PlaylistRepositoryImpl(db.playlistDao(), db)
+            val a = repository.createPlaylist("A")
+            val b = repository.createPlaylist("B")
+            repository.addSongsToPlaylist(a, listOf(102, 101, 103))
+            repository.addSongsToPlaylist(b, listOf(103, 104, 102))
+
+            val merged = repository.mergePlaylists(listOf(b, a), "C")
+            assertEquals(listOf(103L, 104L, 102L, 101L), repository.getMediaIdsInPlaylist(merged))
+            assertEquals(listOf(102L, 101L, 103L), repository.getMediaIdsInPlaylist(a))
+            assertEquals(listOf(103L, 104L, 102L), repository.getMediaIdsInPlaylist(b))
+        }
+
+    @Test
+    fun batchDeleteOnlyRemovesSelectedPlaylistsAndTheirReferences() =
+        runBlocking {
+            val db = newDatabase()
+            LibraryWriter(db).commit(listOf(song(101)), policy = off, reindex = true)
+            val repository = PlaylistRepositoryImpl(db.playlistDao(), db)
+            val keep = repository.createPlaylist("keep")
+            val remove = repository.createPlaylist("remove")
+            val empty = repository.createPlaylist("empty")
+            repository.addSongToPlaylist(keep, 101)
+            repository.addSongToPlaylist(remove, 101)
+            db.transferDao().putIdentity(TransferIdentityEntity("playlist", "removed", remove))
+            db.transferDao().putIdentity(TransferIdentityEntity("track", "track", remove))
+
+            repository.deletePlaylists(listOf(remove, empty))
+            assertEquals(listOf(keep), db.playlistDao().getPlaylistIds())
+            assertEquals(listOf(keep), db.transferDao().entries().map { it.playlistId })
+            assertEquals(listOf("track"), db.transferDao().identities().map { it.kind })
+            assertEquals(listOf(101L), repository.getMediaIdsInPlaylist(keep))
         }
 
     @Test

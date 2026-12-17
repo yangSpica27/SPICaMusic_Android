@@ -4,16 +4,20 @@ import androidx.compose.runtime.Stable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.common.collect.ImmutableList
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import me.spica27.spicamusic.R
 import me.spica27.spicamusic.common.entity.Playlist
 import me.spica27.spicamusic.common.entity.Song
 import me.spica27.spicamusic.feature.library.domain.PlaylistUseCases
@@ -65,16 +69,27 @@ class PlaylistViewModel(
             initialValue = emptyList(),
         )
 
+    // null 表示浏览，空集合表示仍在编辑但已取消全选。
+    private val _selection = MutableStateFlow<Set<Long>?>(null)
+    val selection = _selection.asStateFlow()
+    private val _isUpdating = MutableStateFlow(false)
+    val isUpdating = _isUpdating.asStateFlow()
+    private val _message = MutableStateFlow<Int?>(null)
+    val message = _message.asStateFlow()
+
     @OptIn(ExperimentalCoroutinesApi::class)
-    val playlistsWithCover: StateFlow<List<PlaylistWithCover>> =
-        playlists
-            .flatMapLatest { list ->
+    val playlistsWithCover: StateFlow<List<PlaylistWithCover>?> =
+        playlistRepository
+            .getAllPlaylistsFlow()
+            .distinctUntilChanged()
+            .flatMapLatest { playlists ->
+                val list = playlists.filter { it.playlistId != null }
                 if (list.isEmpty()) {
                     flowOf(emptyList())
                 } else {
                     combine(
                         list.map { playlist ->
-                            val id = playlist.playlistId ?: 0L
+                            val id = requireNotNull(playlist.playlistId)
                             combine(
                                 playlistRepository.getPlaylistCoverMediaStoreIds(id),
                                 playlistRepository.getSongSizeInPlaylist(id),
@@ -84,19 +99,19 @@ class PlaylistViewModel(
                         },
                     ) { it.toList() }
                 }
+            }.onEach { items ->
+                _selection.value?.let { selected ->
+                    _selection.value = if (items.isEmpty()) null else selected.intersect(items.playlistIds())
+                }
             }.stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(5000),
-                initialValue = emptyList(),
+                initialValue = null,
             )
 
     // 是否显示创建歌单对话框
     private val _showCreateDialog = MutableStateFlow(false)
     val showCreateDialog = _showCreateDialog.asStateFlow()
-
-    // 是否显示删除确认对话框
-    private val _showDeleteDialog = MutableStateFlow<Playlist?>(null)
-    val showDeleteDialog = _showDeleteDialog.asStateFlow()
 
     /**
      * 显示创建歌单对话框
@@ -141,33 +156,85 @@ class PlaylistViewModel(
         }
     }
 
-    /**
-     * 显示删除确认对话框
-     */
-    fun showDeleteDialog(playlist: Playlist) {
-        _showDeleteDialog.value = playlist
+    fun toggleSelection(id: Long) {
+        val selected = _selection.value.orEmpty()
+        _selection.value = if (id in selected) selected - id else selected + id
     }
 
-    /**
-     * 隐藏删除确认对话框
-     */
-    fun hideDeleteDialog() {
-        _showDeleteDialog.value = null
+    fun toggleSelectAll(visible: List<PlaylistWithCover>) {
+        val selected = _selection.value ?: return
+        val ids = visible.playlistIds()
+        _selection.value = if (selected.containsAll(ids)) emptySet() else ids
     }
 
-    /**
-     * 删除歌单
-     */
-    fun deletePlaylist(playlist: Playlist) {
+    fun exitEditMode() {
+        _selection.value = null
+    }
+
+    private fun List<PlaylistWithCover>.playlistIds(): Set<Long> = mapNotNullTo(mutableSetOf()) { it.playlist.playlistId }
+
+    fun clearMessage() {
+        _message.value = null
+    }
+
+    fun deletePlaylists(ids: List<Long>) {
+        if (ids.isEmpty()) return
+        updatePlaylists(R.string.playlists_deleted) { playlistRepository.deletePlaylists(ids) }
+    }
+
+    fun renamePlaylist(
+        id: Long,
+        name: String,
+    ): Boolean {
+        if (!validateName(name, id)) return false
+        updatePlaylists(R.string.playlist_renamed) { playlistRepository.renamePlaylist(id, name.trim()) }
+        return true
+    }
+
+    fun mergePlaylists(
+        ids: List<Long>,
+        name: String,
+    ): Boolean {
+        if (ids.size < 2 || !validateName(name)) return false
+        updatePlaylists(R.string.playlists_merged) { playlistRepository.mergePlaylists(ids, name.trim()) }
+        return true
+    }
+
+    private fun validateName(
+        name: String,
+        exceptId: Long? = null,
+    ): Boolean {
+        val trimmed = name.trim()
+        val error =
+            when {
+                trimmed.isEmpty() -> R.string.playlist_name_error_empty
+                playlistsWithCover.value.orEmpty().any {
+                    it.playlist.playlistId != exceptId && it.playlist.playlistName.equals(trimmed, ignoreCase = true)
+                } -> R.string.playlist_name_error_duplicate
+                else -> return true
+            }
+        _message.value = error
+        return false
+    }
+
+    private fun updatePlaylists(
+        successMessage: Int,
+        action: suspend () -> Unit,
+    ) {
+        if (_isUpdating.value) return
+        _isUpdating.value = true
         viewModelScope.launch {
             try {
-                playlist.playlistId?.let {
-                    playlistRepository.deletePlaylist(it)
-                    Timber.d("删除歌单成功: ${playlist.playlistName}")
-                }
-                hideDeleteDialog()
+                action()
+                exitEditMode()
+                _message.value = successMessage
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                Timber.e(e, "删除歌单失败")
+                Timber.e(e, "更新歌单失败")
+                _message.value = R.string.playlist_update_failed
+            } finally {
+                _isUpdating.value = false
             }
         }
     }

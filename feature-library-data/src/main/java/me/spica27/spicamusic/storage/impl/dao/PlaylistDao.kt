@@ -77,8 +77,17 @@ interface PlaylistDao {
     @Insert
     fun insertPlaylistAndGetId(list: PlaylistEntity): Long
 
-    @Query("DELETE FROM playlist WHERE playlistId == :playlistId")
-    suspend fun deleteById(playlistId: Long)
+    @Query("DELETE FROM PlaylistSongCrossRef WHERE playlistId IN (:ids)")
+    suspend fun deleteEntriesByPlaylistIds(ids: List<Long>)
+
+    @Query("DELETE FROM TransferIdentity WHERE kind = 'playlist' AND localId IN (:ids)")
+    suspend fun deletePlaylistIdentities(ids: List<Long>)
+
+    @Query("DELETE FROM Playlist WHERE playlistId IN (:ids)")
+    suspend fun deleteByIds(ids: List<Long>)
+
+    @Query("SELECT playlistId FROM Playlist")
+    suspend fun getPlaylistIds(): List<Long>
 
     @Query("UPDATE playlist SET playlistName = :newName WHERE playlistId == :playlistId")
     suspend fun saveNewNameById(playlistId: Long, newName: String)

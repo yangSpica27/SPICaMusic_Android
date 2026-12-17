@@ -9,7 +9,6 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
@@ -17,10 +16,8 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
@@ -31,7 +28,6 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.stopScroll
@@ -81,7 +77,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -96,9 +91,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -122,9 +114,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -152,8 +142,6 @@ import me.spica27.spicamusic.ui.theme.ENTRANCE_GATE_MILLIS
 import me.spica27.spicamusic.ui.theme.EaseOutEmphasized
 import me.spica27.spicamusic.ui.theme.LayoutTokens
 import me.spica27.spicamusic.ui.theme.LocalReducedMotion
-import me.spica27.spicamusic.ui.theme.ScaleEnterFrom
-import me.spica27.spicamusic.ui.theme.ScaleExitTo
 import me.spica27.spicamusic.ui.theme.Shapes
 import me.spica27.spicamusic.ui.theme.Spacing
 import me.spica27.spicamusic.ui.theme.entrance
@@ -163,6 +151,7 @@ import me.spica27.spicamusic.ui.widget.artistDisplay
 import me.spica27.spicamusic.ui.widget.clickHighlight
 import me.spica27.spicamusic.ui.widget.combinedClickHighlight
 import me.spica27.spicamusic.ui.widget.displayName
+import me.spica27.spicamusic.ui.widget.playingCover
 import org.koin.compose.viewmodel.koinActivityViewModel
 
 /** 大标题收缩距离上限 */
@@ -745,6 +734,7 @@ fun MusicPage(
                                             isPlaying -> SongRowPlayback.CurrentPlaying
                                             else -> SongRowPlayback.CurrentPaused
                                         },
+                                    animateCover = active && !reducedMotion,
                                     onClick = {
                                         if (showingSearch) dismissKeyboard()
                                         playerViewModel.updatePlaylistWithSongs(
@@ -1197,17 +1187,24 @@ private fun MusicSortButton(
     }
 }
 
-/** 当前曲目保持高亮，播放与暂停只改变行尾指示器。 */
+/** 当前曲目保留高亮，播放状态由封面呈现，行尾始终显示时长。 */
 @Composable
 private fun MusicSongRow(
     song: Song,
     playback: SongRowPlayback,
+    animateCover: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
     val isCurrent = playback != SongRowPlayback.None
+    val playbackDescription =
+        when (playback) {
+            SongRowPlayback.CurrentPlaying -> stringResource(R.string.now_playing_indicator)
+            SongRowPlayback.CurrentPaused -> stringResource(R.string.playback_paused_indicator)
+            SongRowPlayback.None -> null
+        }
     val highlight by animateColorAsState(
         targetValue = colors.primaryContainer.copy(alpha = if (isCurrent) 0.35f else 0f),
         label = "musicSongHighlight",
@@ -1222,6 +1219,7 @@ private fun MusicSongRow(
                 .bleedHorizontal(LayoutTokens.MusicHeaderHorizontalPadding)
                 .fillMaxWidth()
                 .drawBehind { drawRect(highlight) }
+                .semantics { playbackDescription?.let { stateDescription = it } }
                 .combinedClickHighlight(
                     onClick = onClick,
                     onLongClick = onLongClick,
@@ -1234,7 +1232,10 @@ private fun MusicSongRow(
             modifier =
                 Modifier
                     .size(RowCoverSize)
-                    .clip(Shapes.MediumCornerBasedShape),
+                    .playingCover(
+                        isPlaying = playback == SongRowPlayback.CurrentPlaying,
+                        animate = animateCover,
+                    ),
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -1256,41 +1257,14 @@ private fun MusicSongRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        AnimatedContent(
-            // 播放与暂停复用指示器，切歌时旧行按退场前的状态淡出。
-            targetState = playback,
-            contentKey = { it != SongRowPlayback.None },
-            transitionSpec = {
-                (
-                    fadeIn(tween(durationMillis = 200, easing = EaseOutEmphasized)) +
-                        scaleIn(
-                            animationSpec = tween(durationMillis = 200, easing = EaseOutEmphasized),
-                            initialScale = ScaleEnterFrom,
-                        )
-                ) togetherWith
-                    (
-                        fadeOut(tween(durationMillis = 120)) +
-                            scaleOut(animationSpec = tween(durationMillis = 120), targetScale = ScaleExitTo)
-                    )
-            },
-            label = "musicSongTrailing",
-        ) { state ->
-            if (state != SongRowPlayback.None) {
-                PlayingBarsIndicator(
-                    isPlaying = state == SongRowPlayback.CurrentPlaying,
-                    modifier = Modifier.widthIn(min = 36.dp),
-                )
-            } else {
-                Text(
-                    text = song.getFormattedDuration(),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.onSurfaceVariant,
-                    textAlign = TextAlign.End,
-                    maxLines = 1,
-                    modifier = Modifier.widthIn(min = 36.dp),
-                )
-            }
-        }
+        Text(
+            text = song.getFormattedDuration(),
+            style = MaterialTheme.typography.labelMedium,
+            color = colors.onSurfaceVariant,
+            textAlign = TextAlign.End,
+            maxLines = 1,
+            modifier = Modifier.widthIn(min = 36.dp),
+        )
     }
 }
 
@@ -1386,83 +1360,6 @@ private fun MusicArtistRow(
             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
             modifier = Modifier.size(20.dp),
         )
-    }
-}
-
-private const val PAUSE_TRANSITION_MILLIS = 300
-private const val PAUSE_STAGGER_MILLIS = 30
-private val stillBarHeights = floatArrayOf(8f, 13f, 6f)
-private val pausedBarHeights = floatArrayOf(3f, 6f, 12f)
-private val pausedBarAlphas = floatArrayOf(0.38f, 0.68f, 1f)
-private val barSettleEasing = CubicBezierEasing(0.24f, 0.88f, 0.34f, 1.28f)
-
-/** 暂停时每根律动条分成一对，中央保留暂停符号，两侧波纹依次回落。 */
-@Composable
-private fun PlayingBarsIndicator(
-    isPlaying: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val reducedMotion = LocalReducedMotion.current
-    val color = MaterialTheme.colorScheme.primary
-    val description = stringResource(if (isPlaying) R.string.now_playing_indicator else R.string.playback_paused_indicator)
-    val pauseProgress =
-        animateFloatAsState(
-            targetValue = if (isPlaying) 0f else 1f,
-            animationSpec = if (reducedMotion) snap() else tween(PAUSE_TRANSITION_MILLIS, easing = LinearEasing),
-            label = "musicWaveToPause",
-        )
-    // 波纹落定就移除无限动画，每帧的高度只在绘制时读取。
-    val waveVisible by remember { derivedStateOf { pauseProgress.value < 1f } }
-    val heights =
-        if (!reducedMotion && waveVisible) {
-            val transition = rememberInfiniteTransition(label = "musicPlayingBars")
-            List(3) { index ->
-                transition.animateFloat(
-                    initialValue = 4f,
-                    targetValue = 14f,
-                    animationSpec =
-                        infiniteRepeatable(
-                            animation = tween(durationMillis = 420 + index * 130, easing = FastOutSlowInEasing),
-                            repeatMode = RepeatMode.Reverse,
-                        ),
-                    label = "bar$index",
-                )
-            }
-        } else {
-            null
-        }
-
-    Box(modifier.semantics { stateDescription = description }, contentAlignment = Alignment.CenterEnd) {
-        Canvas(Modifier.size(width = 28.dp, height = 16.dp)) {
-            val pause = pauseProgress.value
-            val spread = FastOutSlowInEasing.transform(pause)
-            val elapsed = pause * PAUSE_TRANSITION_MILLIS
-            val barDuration = PAUSE_TRANSITION_MILLIS - 2 * PAUSE_STAGGER_MILLIS
-            val barWidth = 3.dp.toPx()
-            val step = 5.dp.toPx()
-            repeat(6) { index ->
-                val echo = index % 2 == 0
-                if (echo && pause == 0f) return@repeat
-                val source = index / 2
-                val level = minOf(index, 5 - index)
-                val waveHeight = (heights?.get(source)?.value ?: stillBarHeights[source]).dp.toPx()
-                val restHeight = pausedBarHeights[level].dp.toPx()
-                val delay = (2 - level) * PAUSE_STAGGER_MILLIS
-                val time = ((elapsed - delay) / barDuration).coerceIn(0f, 1f)
-                val settle = barSettleEasing.transform(time)
-                val height = lerp(waveHeight, restHeight, settle)
-                val start = lerp(size.width - barWidth - (2 - source) * step, index * step, spread)
-                val left = if (layoutDirection == LayoutDirection.Ltr) start else size.width - barWidth - start
-                val top = lerp(size.height - waveHeight, (size.height - restHeight) / 2f, settle)
-                drawRoundRect(
-                    color = color,
-                    topLeft = Offset(left, top),
-                    size = Size(barWidth, height),
-                    cornerRadius = CornerRadius(barWidth / 2f),
-                    alpha = lerp(if (echo) 0f else 1f, pausedBarAlphas[level], spread),
-                )
-            }
-        }
     }
 }
 

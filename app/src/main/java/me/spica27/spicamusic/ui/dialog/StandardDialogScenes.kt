@@ -7,9 +7,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +41,7 @@ fun TextInputDialogContent(
     label: String,
     confirmLabel: String,
     dismissLabel: String,
+    supportingText: String? = null,
     onConfirm: (String, dismiss: () -> Unit) -> Unit,
 ) {
     val backStack = LocalBackStack.current
@@ -56,7 +59,7 @@ fun TextInputDialogContent(
 
     DialogContainer {
         Column(
-            modifier = Modifier.padding(Spacing.ExtraLarge),
+            modifier = Modifier.verticalScroll(rememberScrollState()).padding(Spacing.ExtraLarge),
             verticalArrangement = Arrangement.spacedBy(Spacing.Large),
         ) {
             Text(
@@ -69,6 +72,7 @@ fun TextInputDialogContent(
                 onValueChange = { value = it },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text(label) },
+                supportingText = supportingText?.let { { Text(it) } },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions =
@@ -114,7 +118,7 @@ fun ConfirmationDialogContent(
 
     DialogContainer {
         Column(
-            modifier = Modifier.padding(Spacing.ExtraLarge),
+            modifier = Modifier.verticalScroll(rememberScrollState()).padding(Spacing.ExtraLarge),
             verticalArrangement = Arrangement.spacedBy(Spacing.Large),
         ) {
             icon?.let {

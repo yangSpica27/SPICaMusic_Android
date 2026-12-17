@@ -633,7 +633,7 @@ private fun CandidateSongRow(
 }
 
 @Composable
-private fun SelectIndicator(selected: Boolean) {
+internal fun SelectIndicator(selected: Boolean) {
     Box(
         modifier = Modifier.size(22.dp),
         contentAlignment = Alignment.Center,
