@@ -324,6 +324,7 @@ fun LibraryPage(bottomContentPadding: Dp = 0.dp) {
                             )
                     PlaylistRow(
                         item = item,
+                        isScrolling = listState.isScrollInProgress,
                         modifier =
                             rowModifier
                                 .entrance(

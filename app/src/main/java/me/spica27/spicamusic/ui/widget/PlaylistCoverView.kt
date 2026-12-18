@@ -1,5 +1,10 @@
 package me.spica27.spicamusic.ui.widget
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -8,13 +13,24 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.util.lerp
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
 import me.spica27.spicamusic.artwork.MusicArtwork
 import me.spica27.spicamusic.artwork.songArtwork
+import me.spica27.spicamusic.ui.theme.EaseOutStrong
+import me.spica27.spicamusic.ui.theme.LocalReducedMotion
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -23,6 +39,57 @@ private const val COMBINATION_ROTATION_DEGREES = -30f
 private const val COMBINATION_SCALE = 2.15f
 private const val COMBINATION_FOCUS_OFFSET_X = -0.485f
 private const val COMBINATION_FOCUS_OFFSET_Y = -0.21f
+
+enum class PlaylistCoverEntrance { None, Fade, Staggered }
+
+private const val FADE_MILLIS = 120
+private const val PRIMARY_WAIT_MILLIS = 100L
+private const val TILE_FADE_MILLIS = 150
+private const val TILE_ZOOM_MILLIS = 240
+private val tileDelays = intArrayOf(0, 20, 45, 75, 105)
+
+/** 五张图同时请求。详情优先等主图，避免它加载太慢时挡住其余已就绪的图片。 */
+private class CoverAnimation(
+    val staggered: Boolean,
+) {
+    private val ready = CompletableDeferred<Unit>()
+    private val primaryReady = if (staggered) CompletableDeferred<Unit>() else null
+    val onReady: () -> Unit = { ready.complete(Unit) }
+    val onPrimaryReady: () -> Unit = {
+        primaryReady?.complete(Unit)
+        onReady()
+    }
+    val elapsed = Animatable(0f)
+
+    suspend fun play() {
+        ready.await()
+        if (primaryReady != null) {
+            withTimeoutOrNull(PRIMARY_WAIT_MILLIS) { primaryReady.await() }
+        }
+        val duration = if (staggered) tileDelays.last() + TILE_ZOOM_MILLIS else FADE_MILLIS
+        elapsed.animateTo(duration.toFloat(), tween(duration, easing = LinearEasing))
+    }
+}
+
+@Composable
+private fun rememberCoverAnimation(
+    entrance: PlaylistCoverEntrance,
+    isCollage: Boolean,
+): CoverAnimation? {
+    val enabled = entrance != PlaylistCoverEntrance.None && !LocalReducedMotion.current
+    // 滚动打断后直接落位，停止滚动时不重播。单图切换成拼图时单独入场。
+    var active by remember(isCollage) {
+        mutableStateOf(
+            if (enabled) CoverAnimation(isCollage && entrance == PlaylistCoverEntrance.Staggered) else null,
+        )
+    }
+    val animation = active ?: return null
+    LaunchedEffect(animation, enabled) {
+        if (enabled) animation.play()
+        active = null
+    }
+    return animation.takeIf { enabled }
+}
 
 /**
  * 歌单组合封面。
@@ -41,50 +108,33 @@ private const val COMBINATION_FOCUS_OFFSET_Y = -0.21f
 fun PlaylistCoverView(
     coverMediaStoreIds: List<Long>,
     modifier: Modifier = Modifier,
+    entrance: PlaylistCoverEntrance = PlaylistCoverEntrance.Fade,
 ) {
-    Box(modifier = modifier) {
-        ShowOnIdleContent(
-            true,
-            enter = materialSharedAxisYIn(true),
-            exit = materialSharedAxisYOut(true),
-            delayMillis = 335,
-        ) {
-            when {
-                coverMediaStoreIds.isEmpty() -> DefaultMusicCover(Modifier.fillMaxSize())
-                coverMediaStoreIds.size < COMBINATION_COVER_COUNT ->
-                    SingleAlbumCover(coverMediaStoreIds.first(), Modifier.fillMaxSize())
-                else ->
-                    FinalPerfectCollage(
-                        covers = coverMediaStoreIds.take(COMBINATION_COVER_COUNT).map(::songArtwork),
-                        modifier = Modifier.fillMaxSize(),
-                    )
+    val isCollage = coverMediaStoreIds.size >= COMBINATION_COVER_COUNT
+    val animation = rememberCoverAnimation(entrance, isCollage)
+    val contentModifier =
+        if (animation != null && !animation.staggered) {
+            Modifier.fillMaxSize().graphicsLayer {
+                alpha = LinearOutSlowInEasing.transform((animation.elapsed.value / FADE_MILLIS).coerceIn(0f, 1f))
             }
+        } else {
+            Modifier.fillMaxSize()
+        }
+    Box(modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
+        if (isCollage) {
+            FinalPerfectCollage(
+                covers = remember(coverMediaStoreIds) { coverMediaStoreIds.take(COMBINATION_COVER_COUNT).map(::songArtwork) },
+                animation = animation,
+                modifier = contentModifier,
+            )
+        } else {
+            AudioCover(
+                artwork = coverMediaStoreIds.firstOrNull()?.let(::songArtwork),
+                modifier = contentModifier,
+                onReady = animation?.onReady,
+            )
         }
     }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// 内部渲染分支
-// ─────────────────────────────────────────────────────────────────────────────
-
-/** 歌单少于 5 个专辑时，直接显示最近加入的那首的封面 */
-@Composable
-private fun SingleAlbumCover(
-    mediaStoreId: Long,
-    modifier: Modifier,
-) {
-    PlaylistCoverImage(
-        artwork = songArtwork(mediaStoreId),
-        modifier = modifier,
-    )
-}
-
-@Composable
-private fun PlaylistCoverImage(
-    artwork: MusicArtwork?,
-    modifier: Modifier,
-) {
-    AudioCover(artwork = artwork, modifier = modifier)
 }
 
 /**
@@ -93,6 +143,7 @@ private fun PlaylistCoverImage(
 @Composable
 private fun FinalPerfectCollage(
     covers: List<MusicArtwork?>,
+    animation: CoverAnimation?,
     modifier: Modifier = Modifier,
 ) {
     if (covers.size < COMBINATION_COVER_COUNT) return
@@ -133,7 +184,7 @@ private fun FinalPerfectCollage(
                         scaleY = COMBINATION_SCALE
                     },
         ) {
-            ImageCollageContent(covers = covers, modifier = Modifier.fillMaxWidth())
+            ImageCollageContent(covers, animation)
         }
     }
 }
@@ -141,35 +192,36 @@ private fun FinalPerfectCollage(
 @Composable
 private fun ImageCollageContent(
     covers: List<MusicArtwork?>,
-    modifier: Modifier = Modifier,
+    animation: CoverAnimation?,
 ) {
-    if (covers.size < COMBINATION_COVER_COUNT) return
+    Column(Modifier.fillMaxWidth()) {
+        for (row in 0..1) {
+            Row(Modifier.fillMaxWidth()) {
+                val indices = if (row == 0) 0..1 else 2..4
+                for (index in indices) {
+                    AudioCover(
+                        artwork = covers[index],
+                        modifier = Modifier.weight(1f).aspectRatio(1f).tileEntrance(animation, index),
+                        onReady = if (index == 0) animation?.onPrimaryReady else animation?.onReady,
+                    )
+                }
+                if (row == 1) Spacer(Modifier.weight(1f).aspectRatio(1f))
+            }
+        }
+    }
+}
 
-    Column(modifier = modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth()) {
-            PlaylistCoverImage(
-                artwork = covers[0],
-                modifier = Modifier.weight(1f).aspectRatio(1f),
-            )
-            PlaylistCoverImage(
-                artwork = covers[1],
-                modifier = Modifier.weight(1f).aspectRatio(1f),
-            )
-        }
-        Row(Modifier.fillMaxWidth()) {
-            PlaylistCoverImage(
-                artwork = covers[2],
-                modifier = Modifier.weight(1f).aspectRatio(1f),
-            )
-            PlaylistCoverImage(
-                artwork = covers[3],
-                modifier = Modifier.weight(1f).aspectRatio(1f),
-            )
-            PlaylistCoverImage(
-                artwork = covers[4],
-                modifier = Modifier.weight(1f).aspectRatio(1f),
-            )
-            Spacer(Modifier.weight(1f).aspectRatio(1f))
-        }
+private fun Modifier.tileEntrance(
+    animation: CoverAnimation?,
+    index: Int,
+): Modifier {
+    if (animation == null || !animation.staggered) return this
+    // 先固定格子的裁剪边界，只缩放里面的图片。
+    return clipToBounds().graphicsLayer {
+        val localTime = animation.elapsed.value - tileDelays[index]
+        alpha = LinearOutSlowInEasing.transform((localTime / TILE_FADE_MILLIS).coerceIn(0f, 1f))
+        val scale = lerp(1.09f, 1f, EaseOutStrong.transform((localTime / TILE_ZOOM_MILLIS).coerceIn(0f, 1f)))
+        scaleX = scale
+        scaleY = scale
     }
 }

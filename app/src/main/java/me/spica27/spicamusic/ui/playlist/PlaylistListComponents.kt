@@ -58,6 +58,7 @@ import me.spica27.spicamusic.ui.model.PlaylistWithCover
 import me.spica27.spicamusic.ui.theme.LayoutTokens
 import me.spica27.spicamusic.ui.theme.Shapes
 import me.spica27.spicamusic.ui.theme.Spacing
+import me.spica27.spicamusic.ui.widget.PlaylistCoverEntrance
 import me.spica27.spicamusic.ui.widget.PlaylistCoverView
 
 /** 大标题收缩归一化距离的上限（实际取刊头实测滚出高度，见 playlistMastheadCollapse） */
@@ -161,6 +162,7 @@ private fun RollingPlaylistCount(
 @Composable
 internal fun PlaylistRow(
     item: PlaylistWithCover,
+    isScrolling: Boolean,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
     showDivider: Boolean = false,
@@ -172,7 +174,6 @@ internal fun PlaylistRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.Medium),
     ) {
-        // 组合封面在空闲时才淡入，先铺容器底色避免快速滚动时露出空洞
         Row(verticalAlignment = Alignment.CenterVertically) {
             AnimatedVisibility(visible = selected != null) {
                 Box(modifier = Modifier.padding(end = Spacing.Medium)) {
@@ -181,11 +182,8 @@ internal fun PlaylistRow(
             }
             PlaylistCoverView(
                 coverMediaStoreIds = item.coverMediaStoreIds,
-                modifier =
-                    Modifier
-                        .size(coverSize)
-                        .clip(Shapes.MediumCornerBasedShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                modifier = Modifier.size(coverSize).clip(Shapes.MediumCornerBasedShape),
+                entrance = if (isScrolling) PlaylistCoverEntrance.None else PlaylistCoverEntrance.Fade,
             )
         }
         val lineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)

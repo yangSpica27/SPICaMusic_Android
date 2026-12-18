@@ -445,6 +445,7 @@ fun AllPlaylistsScreen() {
                     }
                 PlaylistRow(
                     item = item,
+                    isScrolling = listState.isScrollInProgress,
                     compact = compact,
                     showDivider = index < visible.lastIndex,
                     selected = selected.takeIf { editing },

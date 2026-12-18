@@ -53,12 +53,12 @@ class PlaylistDetailViewModel(
             initialValue = null,
         )
 
-    // 歌单封面所需的专辑 ID（最多 5 个，用于组合封面）
-    val coverMediaStoreIds: StateFlow<List<Long>> =
+    // null 表示首批代表曲还没返回，只有确实为空时才显示默认封面。
+    val coverMediaStoreIds: StateFlow<List<Long>?> =
         playlistRepository.getPlaylistCoverMediaStoreIds(playlistId).stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
-            initialValue = emptyList(),
+            initialValue = null,
         )
 
     // 歌单内歌曲数量

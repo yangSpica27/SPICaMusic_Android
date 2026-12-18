@@ -151,6 +151,7 @@ import me.spica27.spicamusic.ui.theme.Shapes
 import me.spica27.spicamusic.ui.theme.Spacing
 import me.spica27.spicamusic.ui.theme.entrance
 import me.spica27.spicamusic.ui.widget.AudioCover
+import me.spica27.spicamusic.ui.widget.PlaylistCoverEntrance
 import me.spica27.spicamusic.ui.widget.PlaylistCoverView
 import me.spica27.spicamusic.ui.widget.clickHighlight
 import me.spica27.spicamusic.ui.widget.combinedClickHighlight
@@ -554,10 +555,13 @@ fun PlaylistDetailScreen(playlist: Playlist) {
                     shape = RoundedCornerShape(lerp(16.dp.toPx(), 8.dp.toPx(), p) / s)
                 },
         ) {
-            PlaylistCoverView(
-                coverMediaStoreIds = coverMediaStoreIds,
-                modifier = Modifier.fillMaxSize(),
-            )
+            coverMediaStoreIds?.let { ids ->
+                PlaylistCoverView(
+                    coverMediaStoreIds = ids,
+                    modifier = Modifier.fillMaxSize(),
+                    entrance = PlaylistCoverEntrance.Staggered,
+                )
+            }
         }
 
         // ── [L4] 固定顶栏（背景在 draw 阶段合成滚动/模式两路 alpha）────────────────
