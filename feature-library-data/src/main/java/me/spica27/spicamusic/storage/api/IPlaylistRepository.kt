@@ -67,6 +67,9 @@ interface IPlaylistRepository {
      */
     suspend fun createPlaylist(name: String): Long
 
+    /** 按传入顺序保存仍在曲库且未隐藏的歌曲。没有可用歌曲时返回 null，不创建空歌单。 */
+    suspend fun createPlaylistWithSongs(name: String, mediaIds: List<Long>): Long?
+
     /**
      * 删除歌单
      */

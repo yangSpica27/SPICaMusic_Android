@@ -2,21 +2,29 @@ package me.spica27.spicamusic.storage.impl.repository
 
 import androidx.room.withTransaction
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import me.spica27.spicamusic.common.entity.Album
+import me.spica27.spicamusic.common.entity.Artist
 import me.spica27.spicamusic.common.entity.AudioSourceFormat
 import me.spica27.spicamusic.common.entity.PlayHistory
 import me.spica27.spicamusic.common.entity.PlayStats
 import me.spica27.spicamusic.common.entity.TopSong
 import me.spica27.spicamusic.common.entity.audioCodecFromMimeType
+import me.spica27.spicamusic.common.entity.getQualityType
+import me.spica27.spicamusic.common.entity.isLossless
 import me.spica27.spicamusic.storage.api.IPlayHistoryRepository
 import me.spica27.spicamusic.storage.api.ListeningComparison
 import me.spica27.spicamusic.storage.api.ListeningDateRange
 import me.spica27.spicamusic.storage.api.ListeningDay
 import me.spica27.spicamusic.storage.api.ListeningFormat
+import me.spica27.spicamusic.storage.api.ListeningRank
 import me.spica27.spicamusic.storage.api.ListeningStats
 import me.spica27.spicamusic.storage.impl.dao.PlayHistoryDao
 import me.spica27.spicamusic.storage.impl.db.AppDatabase
@@ -42,7 +50,7 @@ class PlayHistoryRepositoryImpl(
         private const val RETENTION_MAX_ROWS = 50_000
 
         private const val DAY_MS = 24L * 60L * 60L * 1000L
-        private const val LISTENING_TOP_LIMIT = 5
+        private const val LISTENING_TOP_LIMIT = 10
     }
     override fun getAllPlayHistoryFlow(): Flow<List<PlayHistory>> = flow {
         emit(withContext(Dispatchers.IO) {
@@ -127,58 +135,104 @@ class PlayHistoryRepositoryImpl(
         playHistoryDao.topSongsRange(from, to, limit).map { TopSong(it.mediaId, it.totalDuration, it.playCount) }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     override fun observeListeningStats(
         range: ListeningDateRange,
         allTime: Boolean,
         currentComparison: ListeningDateRange?,
         previousComparison: ListeningDateRange?,
+        sortByCount: Flow<Boolean>,
     ): Flow<ListeningStats> =
-        appDatabase.invalidationTracker.createFlow("ListeningDailyStat", "SongPlayStat", "Song").map {
-            appDatabase.withTransaction {
-                val coverage = playHistoryDao.getDailyCoverage()
-                val lifetime = readAllTimeStats()
-                val incomplete = coverage.playCount < lifetime.playEventCount
-                val comparison =
-                    if (currentComparison != null && previousComparison != null &&
-                        (!incomplete || (coverage.earliestDay != null && previousComparison.fromDay > coverage.earliestDay))
-                    ) {
-                        ListeningComparison(
-                            currentDuration = getDailyTotals(currentComparison).totalPlayedDuration,
-                            previousDuration = getDailyTotals(previousComparison).totalPlayedDuration,
-                        )
-                    } else {
-                        null
-                    }
-                val topSongs =
-                    if (allTime) {
-                        playHistoryDao.statTopSongs(LISTENING_TOP_LIMIT)
-                    } else {
-                        playHistoryDao.getDailyTopSongs(range.fromDay, range.untilDay, LISTENING_TOP_LIMIT)
-                    }
-                ListeningStats(
-                    totals = if (allTime) lifetime else getDailyTotals(range),
-                    days = playHistoryDao.getDayDurations(range.fromDay, range.untilDay).map { ListeningDay(it.day, it.playedDuration) },
-                    topSongs = topSongs.map { TopSong(it.mediaId, it.totalDuration, it.playCount) },
-                    formats = playHistoryDao.getFormatDurations(range.fromDay, range.untilDay).map { it.toListeningFormat() },
-                    comparison = comparison,
-                    earliestAvailableDay = coverage.earliestDay,
-                    hasIncompleteHistory = incomplete,
-                )
+        appDatabase.invalidationTracker.createFlow(
+            "ListeningDailyStat", "SongPlayStat", "Song", "SongArtist", "Artist", "Album", "AlbumArtist",
+        ).flatMapLatest {
+            // 缓存只属于本次订阅的当前周期，任一相关表变化时丢弃两个排序结果。
+            val rankings = mutableMapOf<Boolean, ListeningStats>()
+            sortByCount.distinctUntilChanged().map { byCount ->
+                rankings[byCount] ?: appDatabase.withTransaction {
+                    val summary = rankings.values.firstOrNull()
+                        ?: readListeningSummary(range, allTime, currentComparison, previousComparison)
+                    readRankings(summary, range, allTime, byCount)
+                }.also { rankings[byCount] = it }
             }
         }
+
+    private fun readListeningSummary(
+        range: ListeningDateRange,
+        allTime: Boolean,
+        currentComparison: ListeningDateRange?,
+        previousComparison: ListeningDateRange?,
+    ): ListeningStats {
+        val coverage = playHistoryDao.getDailyCoverage()
+        val lifetime = readAllTimeStats()
+        val incomplete = coverage.playCount < lifetime.playEventCount
+        val comparison =
+            if (currentComparison != null && previousComparison != null &&
+                (!incomplete || (coverage.earliestDay != null && previousComparison.fromDay > coverage.earliestDay))
+            ) {
+                ListeningComparison(
+                    currentDuration = getDailyTotals(currentComparison).totalPlayedDuration,
+                    previousDuration = getDailyTotals(previousComparison).totalPlayedDuration,
+                )
+            } else {
+                null
+            }
+        val (from, until) = range
+        val decoded = mutableMapOf<String, AudioSourceFormat>()
+        val formats = mutableMapOf<Pair<AudioSourceFormat, Boolean>, Long>()
+        val lossless = mutableMapOf<Long, Long>()
+        for (row in playHistoryDao.getFormatDurations(from, until)) {
+            val format = row.audioFormat(decoded)
+            val key = format to (row.format.isEmpty() && row.mimeType != null)
+            formats[key] = (formats[key] ?: 0L) + row.playedDuration
+            if (format.getQualityType().isLossless()) {
+                lossless[row.day] = (lossless[row.day] ?: 0L) + row.playedDuration
+            }
+        }
+        return ListeningStats(
+            totals = if (allTime) lifetime else getDailyTotals(range),
+            days = playHistoryDao.getDayDurations(from, until).map { ListeningDay(it.day, it.playedDuration, lossless[it.day] ?: 0L) },
+            topSongs = emptyList(),
+            formats = formats.map { (key, duration) -> ListeningFormat(key.first, duration, key.second) },
+            comparison = comparison,
+            earliestAvailableDay = coverage.earliestDay,
+            hasIncompleteHistory = incomplete,
+        )
+    }
+
+    private fun readRankings(
+        summary: ListeningStats,
+        range: ListeningDateRange,
+        allTime: Boolean,
+        byCount: Boolean,
+    ): ListeningStats {
+        val (from, until) = range
+        val topSongs = playHistoryDao.rankedSongs(from, until, allTime, byCount, LISTENING_TOP_LIMIT)
+        val artists = playHistoryDao.rankedArtists(from, until, allTime, byCount, LISTENING_TOP_LIMIT)
+        val albums = playHistoryDao.rankedAlbums(from, until, allTime, byCount, LISTENING_TOP_LIMIT)
+        return summary.copy(
+            rankedByCount = byCount,
+            topSongs = topSongs.map { TopSong(it.mediaId, it.totalDuration, it.playCount) },
+            topArtists = artists.map { row ->
+                val artist = Artist(row.groupId, row.name, row.libraryTracks, row.mediaId)
+                ListeningRank(artist, row.tracksHeard, row.totalDuration, row.playCount)
+            },
+            topAlbums = albums.map { row ->
+                val album = Album(row.groupId, row.name, row.artist, row.year, row.libraryTracks, row.mediaId)
+                ListeningRank(album, row.tracksHeard, row.totalDuration, row.playCount)
+            },
+        )
+    }
 
     private fun getDailyTotals(range: ListeningDateRange): PlayStats {
         val totals = playHistoryDao.getDailyTotals(range.fromDay, range.untilDay)
         return PlayStats(totals.totalDuration, totals.playCount, totals.uniqueSongs)
     }
 
-    private fun PlayHistoryDao.FormatDuration.toListeningFormat(): ListeningFormat {
-        val audioFormat =
-            if (format.isEmpty()) {
-                AudioSourceFormat(audioCodecFromMimeType(mimeType), sampleRate ?: 0, bitDepth ?: 0, channels ?: 0, bitRate ?: 0)
-            } else {
-                Json.decodeFromString<AudioSourceFormat>(format)
-            }
-        return ListeningFormat(audioFormat, playedDuration, estimated = format.isEmpty() && mimeType != null)
-    }
+    private fun PlayHistoryDao.FormatDuration.audioFormat(decoded: MutableMap<String, AudioSourceFormat>): AudioSourceFormat =
+        if (format.isEmpty()) {
+            AudioSourceFormat(audioCodecFromMimeType(mimeType), sampleRate ?: 0, bitDepth ?: 0, channels ?: 0, bitRate ?: 0)
+        } else {
+            decoded.getOrPut(format) { Json.decodeFromString<AudioSourceFormat>(format) }
+        }
 }

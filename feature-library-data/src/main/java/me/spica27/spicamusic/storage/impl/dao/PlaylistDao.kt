@@ -77,6 +77,9 @@ interface PlaylistDao {
     @Insert
     fun insertPlaylistAndGetId(list: PlaylistEntity): Long
 
+    @Query("SELECT mediaStoreId FROM Song WHERE mediaStoreId IN (:ids) AND isIgnore = 0")
+    suspend fun availableMediaIds(ids: List<Long>): List<Long>
+
     @Query("DELETE FROM PlaylistSongCrossRef WHERE playlistId IN (:ids)")
     suspend fun deleteEntriesByPlaylistIds(ids: List<Long>)
 

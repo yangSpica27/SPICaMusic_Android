@@ -94,6 +94,20 @@ class PlaylistRepositoryImpl(
         playlistDao.insertPlaylistAndGetId(PlaylistEntity(playlistName = name))
     }
 
+    override suspend fun createPlaylistWithSongs(name: String, mediaIds: List<Long>): Long? =
+        withContext(Dispatchers.IO) {
+            require(name.isNotBlank())
+            val orderedIds = mediaIds.distinct()
+            database.withTransaction {
+                // 命名弹窗打开期间曲库可能发生变化。用数据库校验可用性，按原榜单顺序写入。
+                val available = orderedIds.chunked(PLAYLIST_BATCH_SIZE).flatMap { playlistDao.availableMediaIds(it) }.toSet()
+                if (available.isEmpty()) return@withTransaction null
+                val id = playlistDao.insertPlaylistAndGetId(PlaylistEntity(playlistName = name.trim()))
+                insertSongs(id, orderedIds.filter { it in available })
+                id
+            }
+        }
+
     override suspend fun deletePlaylist(id: Long) = deletePlaylists(listOf(id))
 
     override suspend fun deletePlaylists(playlistIds: List<Long>) = withContext(Dispatchers.IO) {

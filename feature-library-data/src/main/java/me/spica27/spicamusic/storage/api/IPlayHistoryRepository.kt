@@ -1,6 +1,7 @@
 package me.spica27.spicamusic.storage.api
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import me.spica27.spicamusic.common.entity.AudioSourceFormat
 import me.spica27.spicamusic.common.entity.PlayHistory
 import me.spica27.spicamusic.common.entity.PlayStats
@@ -78,5 +79,6 @@ interface IPlayHistoryRepository {
         allTime: Boolean = false,
         currentComparison: ListeningDateRange? = null,
         previousComparison: ListeningDateRange? = null,
+        sortByCount: Flow<Boolean> = flowOf(false),
     ): Flow<ListeningStats>
 }

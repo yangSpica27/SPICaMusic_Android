@@ -9,6 +9,21 @@ import androidx.room.Transaction
 import me.spica27.spicamusic.storage.impl.entity.ListeningDailyStatEntity
 import me.spica27.spicamusic.storage.impl.entity.PlayHistoryEntity
 
+// 先按歌曲汇总，避免同一首歌的多个日期、音质重复计入曲目数。全部使用不受明细裁剪影响的累计表。
+private const val RANK_PLAYS = """
+    WITH plays AS (
+        SELECT mediaId, totalPlayedDuration AS duration, playCount AS records FROM SongPlayStat WHERE :allTime = 1
+        UNION ALL
+        SELECT mediaId, SUM(playedDuration), SUM(playCount) FROM ListeningDailyStat
+        WHERE :allTime = 0 AND day >= :from AND day < :until GROUP BY mediaId
+    )
+"""
+
+private const val RANK_ORDER = """
+    ORDER BY CASE WHEN :byCount THEN playCount ELSE totalDuration END DESC,
+             totalDuration DESC, playCount DESC, mediaId LIMIT :limit
+"""
+
 @Dao
 interface PlayHistoryDao {
     @Insert
@@ -131,16 +146,62 @@ interface PlayHistoryDao {
     )
     fun getDayDurations(from: Long, until: Long): List<DayDuration>
 
-    @Query(
-        """
-        SELECT mediaId, SUM(playedDuration) AS totalDuration, SUM(playCount) AS playCount
-        FROM ListeningDailyStat WHERE day >= :from AND day < :until
-        GROUP BY mediaId ORDER BY totalDuration DESC, playCount DESC, mediaId LIMIT :limit
-        """,
+    @Query(RANK_PLAYS + "SELECT mediaId, duration AS totalDuration, records AS playCount FROM plays " + RANK_ORDER)
+    fun rankedSongs(from: Long, until: Long, allTime: Boolean, byCount: Boolean, limit: Int): List<TopSongEntity>
+
+    data class GroupRank(
+        val groupId: Long,
+        val name: String,
+        val artist: String,
+        val year: Int,
+        val mediaId: Long,
+        val tracksHeard: Int,
+        val libraryTracks: Int,
+        val totalDuration: Long,
+        val playCount: Long,
     )
-    fun getDailyTopSongs(from: Long, until: Long, limit: Int): List<TopSongEntity>
+
+    // 排行展示本期听过的歌曲数，进入详情时沿用整个曲库的可见曲目数。只统计已上榜的艺人。
+    @Query(RANK_PLAYS + """
+        , ranked AS (
+        SELECT ar.artistId AS groupId, ar.name, '' AS artist, 0 AS year,
+               MIN(p.mediaId) AS mediaId, COUNT(*) AS tracksHeard,
+               SUM(p.duration) AS totalDuration, SUM(p.records) AS playCount
+        FROM plays p JOIN Song s ON s.mediaStoreId = p.mediaId AND s.isIgnore = 0
+        JOIN SongArtist sa ON sa.songId = s.songId AND sa.role = 'ARTIST' AND sa.creditOrder = 0
+        JOIN Artist ar ON ar.artistId = sa.artistId AND ar.kind = 'NORMAL'
+        GROUP BY ar.artistId
+        $RANK_ORDER
+        )
+        SELECT r.*, (
+            SELECT COUNT(*) FROM (
+                SELECT s.songId FROM SongArtist sa JOIN Song s ON s.songId = sa.songId
+                WHERE sa.artistId = r.groupId AND sa.role = 'ARTIST' AND s.isIgnore = 0
+                UNION
+                SELECT s.songId FROM AlbumArtist aa JOIN Song s ON s.albumId = aa.albumId
+                WHERE aa.artistId = r.groupId AND s.isIgnore = 0
+            )
+        ) AS libraryTracks FROM ranked r
+    """ + RANK_ORDER)
+    fun rankedArtists(from: Long, until: Long, allTime: Boolean, byCount: Boolean, limit: Int): List<GroupRank>
+
+    @Query(RANK_PLAYS + """
+        , ranked AS (
+        SELECT a.albumId AS groupId, a.title AS name, a.artist, a.year,
+               MIN(p.mediaId) AS mediaId, COUNT(*) AS tracksHeard,
+               SUM(p.duration) AS totalDuration, SUM(p.records) AS playCount
+        FROM plays p JOIN Song s ON s.mediaStoreId = p.mediaId AND s.isIgnore = 0
+        JOIN Album a ON a.albumId = s.albumId
+        GROUP BY a.albumId
+        $RANK_ORDER
+        )
+        SELECT r.*, (SELECT COUNT(*) FROM Song s WHERE s.albumId = r.groupId AND s.isIgnore = 0) AS libraryTracks
+        FROM ranked r
+    """ + RANK_ORDER)
+    fun rankedAlbums(from: Long, until: Long, allTime: Boolean, byCount: Boolean, limit: Int): List<GroupRank>
 
     data class FormatDuration(
+        val day: Long,
         val format: String,
         val mimeType: String?,
         val sampleRate: Int?,
@@ -152,11 +213,11 @@ interface PlayHistoryDao {
 
     @Query(
         """
-        SELECT d.format, s.mimeType, s.sampleRate, s.digit AS bitDepth, s.channels, s.bitRate,
+        SELECT d.day, d.format, s.mimeType, s.sampleRate, s.digit AS bitDepth, s.channels, s.bitRate,
                SUM(d.playedDuration) AS playedDuration
         FROM ListeningDailyStat AS d LEFT JOIN Song AS s ON d.format = '' AND s.mediaStoreId = d.mediaId
         WHERE d.day >= :from AND d.day < :until AND d.playedDuration > 0
-        GROUP BY d.format, s.mimeType, s.sampleRate, s.digit, s.channels, s.bitRate
+        GROUP BY d.day, d.format, s.mimeType, s.sampleRate, s.digit, s.channels, s.bitRate
         """,
     )
     fun getFormatDurations(from: Long, until: Long): List<FormatDuration>

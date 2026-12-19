@@ -9,7 +9,12 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.kyant.taglib.TagLib
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import me.spica27.spicamusic.common.entity.ArtistKind
 import me.spica27.spicamusic.common.entity.ArtistRole
 import me.spica27.spicamusic.common.entity.AudioSourceFormat
@@ -37,6 +42,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -117,6 +123,97 @@ class LibraryV23InstrumentedTest {
             assertEquals(0, count(db, "PlayHistory"))
             assertEquals(0, count(db, "SongPlayStat"))
             assertEquals(0, count(db, "ListeningDailyStat"))
+        }
+
+    @Test
+    fun listeningRankingsUseDistinctSongsAndRespectPeriodOrderAndPrimaryCredit() =
+        runBlocking {
+            val db = newDatabase()
+            LibraryWriter(db).commit(
+                listOf(
+                    song(11, artists = listOf("A", "B"), album = "First", albumArtists = listOf("A")),
+                    song(12, artists = listOf("A"), album = "First", albumArtists = listOf("A")),
+                    song(13, artists = listOf("B"), album = "Second", albumArtists = listOf("B")),
+                    song(14, artists = listOf("A"), album = "First", albumArtists = listOf("A")),
+                ),
+                policy = on,
+                reindex = true,
+            )
+            val history = PlayHistoryRepositoryImpl(db.playHistoryDao(), db)
+            val date = LocalDate.of(2026, 3, 10)
+            val start = date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            val range = ListeningDateRange(date.toEpochDay(), date.toEpochDay() + 1)
+            val flac = AudioSourceFormat("FLAC", 96_000, 24, 2)
+            val aac = AudioSourceFormat("AAC", 44_100, 0, 2)
+            history.addPlayHistory(PlayHistory(songId = 11, playTime = start, playedDuration = 40_000), flac)
+            history.addPlayHistory(PlayHistory(songId = 11, playTime = start, playedDuration = 10_000), aac)
+            history.addPlayHistory(PlayHistory(songId = 12, playTime = start, playedDuration = 20_000), flac)
+            repeat(4) { history.addPlayHistory(PlayHistory(songId = 13, playTime = start, playedDuration = 5_000), aac) }
+            history.addPlayHistory(PlayHistory(songId = 13, playTime = start - 1, playedDuration = 100_000), flac)
+
+            val (daily, byRecords, byDurationAgain) = history.observeListeningStats(
+                range, sortByCount = flowOf(false, true, false),
+            ).take(3).toList()
+            assertSame(daily.days, byRecords.days)
+            assertSame(daily.formats, byRecords.formats)
+            assertSame(daily, byDurationAgain)
+            assertFalse(daily.rankedByCount)
+            assertTrue(byRecords.rankedByCount)
+            assertEquals(60_000L, daily.days.single().losslessDuration)
+            assertEquals(listOf(11L, 13L, 12L), daily.topSongs.map { it.songId })
+            assertEquals(listOf("A", "B"), daily.topArtists.map { it.item.name })
+            assertEquals(2, daily.topArtists.first().tracksHeard)
+            assertEquals(3, daily.topArtists.first().item.songCount)
+            assertEquals(3, daily.topAlbums.first().item.numberOfSongs)
+            assertEquals(daily.totals.totalPlayedDuration, daily.topArtists.sumOf { it.totalDuration })
+            assertEquals(listOf("First", "Second"), daily.topAlbums.map { it.item.title })
+            assertEquals(70_000L, daily.topAlbums.first().totalDuration)
+            assertEquals("B", byRecords.topArtists.first().item.name)
+            assertEquals("Second", byRecords.topAlbums.first().item.title)
+            assertEquals(listOf(13L, 11L, 12L), byRecords.topSongs.map { it.songId })
+            val all = history.observeListeningStats(ListeningDateRange(Long.MIN_VALUE, Long.MAX_VALUE), allTime = true).first()
+            assertEquals(120_000L, all.topArtists.first().totalDuration)
+            assertEquals(120_000L, all.topAlbums.first().totalDuration)
+            val playlists = PlaylistRepositoryImpl(db.playlistDao(), db)
+            val id = checkNotNull(playlists.createPlaylistWithSongs("Ranked", byRecords.topSongs.map { it.songId }))
+            assertEquals(listOf(13L, 11L, 12L), playlists.getMediaIdsInPlaylist(id))
+        }
+
+    @Test
+    fun listeningRankingCacheInvalidatesWhenNewEventsArrive() =
+        runBlocking {
+            val db = newDatabase()
+            val history = PlayHistoryRepositoryImpl(db.playHistoryDao(), db)
+            val range = ListeningDateRange(Long.MIN_VALUE, Long.MAX_VALUE)
+            val results = withTimeout(10_000) {
+                history.observeListeningStats(range, allTime = true, sortByCount = flowOf(true))
+                    .onEach { if (it.totals.playEventCount == 0L) history.addPlayHistory(PlayHistory(songId = 1L, playedDuration = 5000L)) }
+                    .take(2)
+                    .toList()
+            }
+            assertTrue(results.first().topSongs.isEmpty())
+            assertEquals(1L, results.last().topSongs.single().songId)
+            assertEquals(5000L, results.last().totals.totalPlayedDuration)
+            assertTrue(results.last().rankedByCount)
+        }
+
+    @Test
+    fun savingRankingsRechecksRemovedAndIgnoredSongsBeforeCreatingPlaylist() =
+        runBlocking {
+            val db = newDatabase()
+            LibraryWriter(db).commit((11L..14L).map { song(it) }, policy = off, reindex = true)
+            val playlists = PlaylistRepositoryImpl(db.playlistDao(), db)
+            val ranking = listOf(14L, 13L, 11L, 12L, 14L)
+            db.songDao().deleteSongsByMediaStoreIds(listOf(13L))
+            db.songDao().ignoreSongsByMediaStoreIds(listOf(12L), true)
+            val id = checkNotNull(playlists.createPlaylistWithSongs("Ranked", ranking))
+            assertEquals(listOf(14L, 11L), playlists.getMediaIdsInPlaylist(id))
+            // 直接检查关联表，避免 JOIN 隐藏已删除的歌曲。
+            assertEquals(2, count(db, "PlaylistSongCrossRef"))
+
+            db.songDao().deleteSongsByMediaStoreIds(listOf(11L, 14L))
+            assertNull(playlists.createPlaylistWithSongs("Empty", ranking))
+            assertEquals(listOf(id), db.playlistDao().getPlaylistIds())
         }
 
     @Test
