@@ -4,18 +4,43 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.widget.Toast
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -32,34 +57,42 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 import me.spica27.spicamusic.R
-import me.spica27.spicamusic.artwork.artwork
+import me.spica27.spicamusic.common.entity.Song
 import me.spica27.spicamusic.storage.api.ListeningStats
-import me.spica27.spicamusic.ui.basic_widget.GroupedPageScaffold
-import me.spica27.spicamusic.ui.basic_widget.SongRow
-import me.spica27.spicamusic.ui.basic_widget.SongRowContent
+import me.spica27.spicamusic.ui.basic_widget.LargeTitleScaffold
 import me.spica27.spicamusic.ui.navigation.LocalBackStack
-import me.spica27.spicamusic.ui.navigation.SongMenuRoute
 import me.spica27.spicamusic.ui.player.LocalPlayerViewModel
+import me.spica27.spicamusic.ui.theme.EaseOutStrong
 import me.spica27.spicamusic.ui.theme.LayoutTokens
+import me.spica27.spicamusic.ui.theme.LocalReducedMotion
 import me.spica27.spicamusic.ui.theme.Shapes
 import me.spica27.spicamusic.ui.theme.Spacing
 import org.koin.androidx.compose.koinViewModel
@@ -72,16 +105,20 @@ private enum class ListeningTab(
     @param:StringRes val titleRes: Int,
 ) {
     Overview(R.string.listening_stats_overview),
+    Ranking(R.string.listening_stats_ranking),
     Quality(R.string.listening_stats_quality),
 }
 
 @Composable
 internal fun ListeningStatsScreen() {
     val backStack = LocalBackStack.current
+    val player = LocalPlayerViewModel.current
     val context = LocalContext.current
     val viewModel: ListeningStatsViewModel = koinViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    var tab by rememberSaveable { mutableStateOf(ListeningTab.Overview) }
+    LaunchedEffect(viewModel, context) {
+        viewModel.saveMessages.collect { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+    }
     LifecycleStartEffect(context, viewModel) {
         val receiver =
             object : BroadcastReceiver() {
@@ -101,127 +138,236 @@ internal fun ListeningStatsScreen() {
         onStopOrDispose { context.unregisterReceiver(receiver) }
     }
 
-    GroupedPageScaffold(
-        title = stringResource(R.string.listening_stats),
-        navigationIcon = {
-            IconButton(onClick = { backStack.removeLastOrNull() }) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
-            }
-        },
-    ) {
-        item(key = "filters", contentType = "filters") {
-            ListeningFilters(
-                tab = tab,
-                dates = state.dates,
-                onTabSelected = { tab = it },
-                onPeriodSelected = viewModel::selectPeriod,
-                onPeriodMoved = viewModel::movePeriod,
-                modifier = Modifier.statsSection(),
-            )
+    ListeningStatsPage(
+        state = state,
+        onBack = { backStack.removeLastOrNull() },
+        selectPeriod = viewModel::selectPeriod,
+        movePeriod = viewModel::movePeriod,
+        sortByCount = viewModel::sortByCount,
+        saveRanking = viewModel::saveRanking,
+        playSong = player::playSong,
+        retry = viewModel::retry,
+    )
+}
+
+@Composable
+internal fun ListeningStatsPage(
+    state: ListeningStatsUiState,
+    onBack: () -> Unit,
+    selectPeriod: (ListeningPeriod) -> Unit,
+    movePeriod: (Long) -> Unit,
+    sortByCount: (Boolean) -> Unit,
+    saveRanking: (String, List<Long>) -> Unit,
+    playSong: (Song) -> Unit,
+    retry: () -> Unit,
+) {
+    val pager = rememberPagerState { ListeningTab.entries.size }
+    var ranking by rememberSaveable { mutableStateOf(RankingKind.Songs) }
+    val reduced = LocalReducedMotion.current
+    val scope = rememberCoroutineScope()
+    val compact =
+        with(LocalDensity.current) {
+            LocalWindowInfo.current.containerSize.height
+                .toDp() < 480.dp
         }
-        when (val content = state.content) {
-            ListeningStatsContent.Loading ->
-                item(key = "loading", contentType = "loading") {
-                    Box(Modifier.statsSection().padding(Spacing.ExtraLarge), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
+    val onTab: (ListeningTab) -> Unit = { tab ->
+        scope.launch {
+            if (reduced) {
+                pager.scrollToPage(tab.ordinal)
+            } else {
+                pager.animateScrollToPage(tab.ordinal, animationSpec = tween(250, easing = EaseOutStrong))
+            }
+        }
+    }
+    val navigation: @Composable () -> Unit = {
+        IconButton(onClick = onBack) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+        }
+    }
+    val pages: @Composable ColumnScope.() -> Unit = {
+        HorizontalPager(
+            state = pager,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            verticalAlignment = Alignment.Top,
+        ) { page ->
+            val tab = ListeningTab.entries[page]
+            AnimatedContent(
+                targetState = state,
+                // 同一内容态复用图表和列表，只在加载、空态、出错和有数据之间淡入淡出。
+                contentKey = { snapshot ->
+                    when (val data = snapshot.content) {
+                        is ListeningStatsContent.Ready -> data.stats.totals.playEventCount > 0L
+                        else -> data
                     }
-                }
-
-            ListeningStatsContent.Error ->
-                item(key = "error", contentType = "message") {
-                    StatsMessage(R.string.listening_stats_error, Modifier.statsSection()) {
-                        TextButton(onClick = viewModel::retry) { Text(stringResource(R.string.retry)) }
+                },
+                transitionSpec = {
+                    if (reduced) {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    } else {
+                        fadeIn(tween(180)) togetherWith fadeOut(tween(110))
                     }
-                }
-
-            is ListeningStatsContent.Ready -> {
-                val stats = content.stats
-                val partial = stats.hasIncompleteHistory && stats.earliestAvailableDay?.let { state.dates.range.fromDay > it } != true
-                when {
-                    stats.totals.playEventCount == 0L && !partial ->
-                        item(key = "empty", contentType = "message") {
-                            StatsMessage(R.string.listening_stats_empty, Modifier.statsSection())
+                },
+                label = "listeningContent",
+                modifier = Modifier.fillMaxSize(),
+            ) { snapshot ->
+                val content = snapshot.content
+                val stats = (content as? ListeningStatsContent.Ready)?.stats
+                val partial =
+                    stats != null &&
+                        stats.hasIncompleteHistory &&
+                        stats.earliestAvailableDay?.let { snapshot.dates.range.fromDay > it } != true
+                LazyColumn(Modifier.fillMaxSize().testTag("stats_${tab.name}")) {
+                    if (compact) {
+                        item("period", "period") {
+                            PeriodControls(snapshot.dates, selectPeriod, movePeriod)
                         }
-
-                    stats.totals.playEventCount == 0L ->
-                        item(key = "unavailable", contentType = "message") {
-                            StatsMessage(R.string.listening_stats_unavailable, Modifier.statsSection())
-                        }
-
-                    tab == ListeningTab.Overview -> {
-                        item(key = "totals", contentType = "totals") { ListeningOverview(stats, Modifier.statsSection()) }
-                        item(key = "trend", contentType = "trend") { ListeningTrendCard(state.dates, stats, Modifier.statsSection()) }
-                        if (content.topSongs.isNotEmpty()) {
-                            item(
-                                key = "top_songs",
-                                contentType = "top_songs",
-                            ) { ListeningTopSongs(content.topSongs, Modifier.statsSection()) }
+                    }
+                    when (content) {
+                        ListeningStatsContent.Loading ->
+                            item("loading") {
+                                Box(Modifier.statsSection().padding(Spacing.ExtraLarge), contentAlignment = Alignment.Center) {
+                                    CircularProgressIndicator()
+                                }
+                            }
+                        ListeningStatsContent.Error ->
+                            item("error") {
+                                StatsMessage(R.string.listening_stats_error, Modifier.statsSection()) {
+                                    TextButton(onClick = retry) { Text(stringResource(R.string.retry)) }
+                                }
+                            }
+                        is ListeningStatsContent.Ready -> {
+                            val data = content.stats
+                            when {
+                                data.totals.playEventCount == 0L ->
+                                    item("empty") {
+                                        StatsMessage(
+                                            if (partial) R.string.listening_stats_unavailable else R.string.listening_stats_empty,
+                                            Modifier.statsSection(),
+                                        )
+                                    }
+                                tab == ListeningTab.Overview -> {
+                                    item("totals", "totals") { ListeningOverview(data, Modifier.statsSection()) }
+                                    item("trend", "trend") { ListeningTrendCard(snapshot.dates, data, Modifier.statsSection()) }
+                                    item("habits", "habits") { ListeningHabits(data, Modifier.statsSection()) }
+                                }
+                                tab == ListeningTab.Ranking ->
+                                    listeningRankings(
+                                        snapshot.dates,
+                                        content,
+                                        ranking,
+                                        { ranking = it },
+                                        sortByCount,
+                                        saveRanking,
+                                        playSong,
+                                        reduced,
+                                    )
+                                else ->
+                                    item("quality", "quality") {
+                                        ListeningQuality(snapshot.dates, data, Modifier.statsSection())
+                                    }
+                            }
                         }
                     }
-
-                    else ->
-                        item(key = "quality", contentType = "quality") { ListeningQuality(stats, Modifier.statsSection()) }
-                }
-                if (partial) {
-                    item(key = "coverage", contentType = "coverage") {
-                        Text(
-                            text = stringResource(R.string.listening_stats_incomplete_history),
-                            modifier = Modifier.statsSection().padding(horizontal = Spacing.Large),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                    if (partial) {
+                        item("coverage", "coverage") {
+                            Text(
+                                text = stringResource(R.string.listening_stats_incomplete_history),
+                                modifier = Modifier.statsSection().padding(horizontal = Spacing.Large),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
+            }
+        }
+    }
+    if (compact) {
+        // 矮窗口仅固定返回键和分页栏，日期与周期选择随内容一同滚动。
+        Surface(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+                Row(Modifier.fillMaxWidth().padding(vertical = Spacing.ExtraSmall), verticalAlignment = Alignment.CenterVertically) {
+                    navigation()
+                    ListeningTabs(pager, onTab, Modifier.weight(1f).padding(end = Spacing.Medium))
+                }
+                pages()
+            }
+        }
+    } else {
+        LargeTitleScaffold(title = stringResource(R.string.listening_stats), navigationIcon = navigation) { padding ->
+            Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+                ListeningTabs(pager, onTab, Modifier.statsSection(bottom = Spacing.ExtraSmall))
+                PeriodControls(state.dates, selectPeriod, movePeriod)
+                pages()
             }
         }
     }
 }
 
 @Composable
-private fun ListeningFilters(
-    tab: ListeningTab,
-    dates: ListeningPeriodDates,
+private fun ListeningTabs(
+    pager: PagerState,
     onTabSelected: (ListeningTab) -> Unit,
-    onPeriodSelected: (ListeningPeriod) -> Unit,
-    onPeriodMoved: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(Spacing.Medium)) {
-        Row(
-            modifier =
+    val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
+    Box(
+        modifier
+            .fillMaxWidth()
+            .clip(CircleShape)
+            .background(colors.surfaceContainerHigh)
+            .padding(Spacing.ExtraSmall),
+    ) {
+        Box(Modifier.matchParentSize()) {
+            Box(
                 Modifier
-                    .fillMaxWidth()
-                    .clip(CircleShape)
-                    .background(colors.surfaceContainerHigh)
-                    .selectableGroup()
-                    .padding(Spacing.ExtraSmall),
-        ) {
-            ListeningTab.entries.forEach {
+                    .fillMaxHeight()
+                    .fillMaxWidth(1f / ListeningTab.entries.size)
+                    .graphicsLayer {
+                        translationX = size.width * direction * (pager.currentPage + pager.currentPageOffsetFraction)
+                    }.background(colors.primaryContainer, CircleShape),
+            )
+        }
+        Row(Modifier.fillMaxWidth().selectableGroup()) {
+            ListeningTab.entries.forEach { tab ->
                 StatsFilter(
-                    label = stringResource(it.titleRes),
-                    selected = tab == it,
+                    label = stringResource(tab.titleRes),
+                    selected = pager.currentPage == tab.ordinal,
                     role = Role.Tab,
-                    onClick = { onTabSelected(it) },
+                    onClick = { onTabSelected(tab) },
                     modifier = Modifier.weight(1f),
                 )
             }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth().selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.Small),
-        ) {
-            ListeningPeriod.entries.forEach {
+    }
+}
+
+@Composable
+private fun PeriodControls(
+    dates: ListeningPeriodDates,
+    onPeriodSelected: (ListeningPeriod) -> Unit,
+    onPeriodMoved: (Long) -> Unit,
+) {
+    val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
+    val reduced = LocalReducedMotion.current
+    Column(modifier = Modifier.statsSection(), verticalArrangement = Arrangement.spacedBy(Spacing.ExtraSmall)) {
+        Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(Spacing.Small)) {
+            ListeningPeriod.entries.forEach { period ->
                 StatsFilter(
-                    label = stringResource(it.titleRes),
-                    selected = dates.period == it,
+                    label = stringResource(period.titleRes),
+                    selected = dates.period == period,
                     role = Role.RadioButton,
-                    onClick = { onPeriodSelected(it) },
+                    onClick = { onPeriodSelected(period) },
                     modifier = Modifier.weight(1f),
                 )
             }
         }
-        if (dates.period != ListeningPeriod.All) {
+        AnimatedVisibility(
+            visible = dates.period != ListeningPeriod.All,
+            enter = if (reduced) EnterTransition.None else expandVertically(tween(180)) + fadeIn(tween(160)),
+            exit = if (reduced) ExitTransition.None else shrinkVertically(tween(180)) + fadeOut(tween(120)),
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -230,13 +376,33 @@ private fun ListeningFilters(
                 IconButton(onClick = { onPeriodMoved(-1) }) {
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = stringResource(R.string.previous))
                 }
-                Text(
-                    text = periodLabel(dates),
-                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-                    fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.Center,
+                AnimatedContent(
+                    targetState = dates,
                     modifier = Modifier.weight(1f, fill = false).padding(horizontal = Spacing.Small),
-                )
+                    contentAlignment = Alignment.Center,
+                    transitionSpec = {
+                        val sign = if (targetState.start > initialState.start) direction else -direction
+                        when {
+                            reduced -> EnterTransition.None togetherWith ExitTransition.None
+                            targetState.period != initialState.period -> fadeIn(tween(180)) togetherWith fadeOut(tween(110))
+                            else ->
+                                (
+                                    slideInHorizontally(
+                                        tween(220, easing = EaseOutStrong),
+                                    ) { sign * it / 4 } + fadeIn(tween(180))
+                                ) togetherWith
+                                    (slideOutHorizontally(tween(180)) { -sign * it / 4 } + fadeOut(tween(120)))
+                        }
+                    },
+                    label = "listeningDates",
+                ) { range ->
+                    Text(
+                        text = periodLabel(range),
+                        style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
+                    )
+                }
                 IconButton(onClick = { onPeriodMoved(1) }, enabled = !dates.isCurrent) {
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = stringResource(R.string.next))
                 }
@@ -246,7 +412,7 @@ private fun ListeningFilters(
 }
 
 @Composable
-private fun StatsFilter(
+internal fun StatsFilter(
     label: String,
     selected: Boolean,
     role: Role,
@@ -254,12 +420,17 @@ private fun StatsFilter(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    val container =
+    val spec = if (LocalReducedMotion.current) snap<androidx.compose.ui.graphics.Color>() else tween(180)
+    val container by animateColorAsState(
         when {
+            role == Role.Tab -> androidx.compose.ui.graphics.Color.Transparent
             selected -> colors.primaryContainer
-            role == Role.Tab -> colors.surfaceContainerHigh
             else -> colors.surfaceContainerLow
-        }
+        },
+        spec,
+        label = "filterSurface",
+    )
+    val tint by animateColorAsState(if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant, spec, label = "filterText")
     Box(
         modifier =
             modifier
@@ -273,14 +444,14 @@ private fun StatsFilter(
         Text(
             text = label,
             style = MaterialTheme.typography.labelLarge,
-            color = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
+            color = tint,
             textAlign = TextAlign.Center,
         )
     }
 }
 
 @Composable
-private fun periodLabel(dates: ListeningPeriodDates): String {
+internal fun periodLabel(dates: ListeningPeriodDates): String {
     val locale = listeningLocale()
     return when (dates.period) {
         ListeningPeriod.Week -> {
@@ -306,7 +477,7 @@ private fun ListeningOverview(
     modifier: Modifier = Modifier,
 ) {
     val numbers = NumberFormat.getIntegerInstance(listeningLocale())
-    StatsCard(modifier) {
+    StatsCard(modifier, highlighted = true) {
         StatsMetric(
             value = formatListeningDuration(stats.totals.totalPlayedDuration),
             label = stringResource(R.string.listening_stats_duration),
@@ -338,39 +509,7 @@ private fun ListeningOverview(
 }
 
 @Composable
-private fun ListeningTopSongs(
-    items: List<TopSongDisplayItem>,
-    modifier: Modifier = Modifier,
-) {
-    val player = LocalPlayerViewModel.current
-    val backStack = LocalBackStack.current
-    StatsCard(modifier) {
-        StatsCardTitle(R.string.listening_stats_top_songs)
-        items.forEach { item ->
-            val song = item.song
-            val title = song?.displayName ?: stringResource(R.string.unknown_song)
-            val artist =
-                song?.artist?.takeIf { it.isNotBlank() } ?: stringResource(
-                    if (song == null) R.string.listening_stats_unavailable_song else R.string.unknown_artist,
-                )
-            SongRow(
-                content =
-                    SongRowContent(
-                        title = AnnotatedString(title),
-                        subtitle = AnnotatedString(artist),
-                        artwork = song?.artwork(),
-                        durationText = formatListeningDuration(item.totalDuration),
-                    ),
-                enabled = song != null,
-                onClick = song?.let { { player.playSong(it) } },
-                onLongClick = song?.let { { backStack.add(SongMenuRoute(it)) } },
-            )
-        }
-    }
-}
-
-@Composable
-private fun StatsMessage(
+internal fun StatsMessage(
     @StringRes message: Int,
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit = {},
@@ -381,23 +520,24 @@ private fun StatsMessage(
     }
 }
 
-private fun Modifier.statsSection(): Modifier =
+internal fun Modifier.statsSection(bottom: Dp = Spacing.Medium): Modifier =
     fillMaxWidth()
         .wrapContentWidth()
         .widthIn(max = 640.dp)
         .fillMaxWidth()
         .padding(horizontal = LayoutTokens.MusicHeaderHorizontalPadding)
-        .padding(bottom = Spacing.Medium)
+        .padding(bottom = bottom)
 
 @Composable
 internal fun StatsCard(
     modifier: Modifier = Modifier,
+    highlighted: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(
         modifier = modifier,
         shape = Shapes.ExtraLargeCornerBasedShape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = if (highlighted) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(Spacing.Large),
@@ -421,12 +561,28 @@ internal fun StatsMetric(
     label: String,
     modifier: Modifier = Modifier,
     prominent: Boolean = false,
+    supporting: String? = null,
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(Spacing.ExtraSmall)) {
         if (prominent) Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         val style = if (prominent) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge
-        Text(value, style = style.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.SemiBold)
+        val reduced = LocalReducedMotion.current
+        AnimatedContent(
+            targetState = value,
+            transitionSpec = {
+                if (reduced) {
+                    EnterTransition.None togetherWith ExitTransition.None
+                } else {
+                    (slideInVertically(tween(300, easing = EaseOutStrong)) { it / 2 } + fadeIn(tween(180))) togetherWith
+                        (slideOutVertically(tween(180)) { -it / 2 } + fadeOut(tween(110)))
+                }
+            },
+            label = "statValue",
+        ) { target ->
+            Text(target, style = style.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.SemiBold)
+        }
         if (!prominent) Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (supporting != null) Text(supporting, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
     }
 }
 

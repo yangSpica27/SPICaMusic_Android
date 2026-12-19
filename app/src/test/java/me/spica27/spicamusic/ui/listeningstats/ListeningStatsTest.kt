@@ -14,6 +14,38 @@ import java.time.LocalDate
 
 class ListeningStatsTest {
     @Test
+    fun habitsIgnoreMissingHistoryAndBreakStreaksOnGapsAndSilentDays() {
+        val days =
+            listOf(
+                ListeningDay(1, 120L),
+                ListeningDay(3, 60L),
+                ListeningDay(4, 240L),
+                ListeningDay(5, 0L),
+                ListeningDay(6, 60L),
+            )
+        val habits = listeningHabits(days)
+        assertEquals(120L, habits.activeAverage)
+        assertEquals(2, habits.longestStreak)
+        assertEquals(days[2], habits.peak)
+        assertNull(listeningHabits(emptyList()).peak)
+    }
+
+    @Test
+    fun losslessShareWeightsByListeningTimeAndLeavesSilentMonthsBlank() {
+        val today = LocalDate.of(2026, 4, 14)
+        val jan = today.withDayOfYear(1).toEpochDay()
+        val stats =
+            emptyStats.copy(
+                days = listOf(ListeningDay(jan, 30, 30), ListeningDay(jan + 1, 90, 0), ListeningDay(jan + 65, 20, 0)),
+            )
+        val buckets = stats.toBuckets(ListeningPeriodDates(ListeningPeriod.Year, today, today), losslessShare = true)
+        assertEquals(2500L, buckets[0].duration)
+        assertNull(buckets[1].duration)
+        assertEquals(0L, buckets[2].duration)
+        assertNull(buckets.last().duration)
+    }
+
+    @Test
     fun monthComparisonUsesCompletedDaysAndFitsTheShorterMonth() {
         val today = LocalDate.of(2024, 3, 31)
         val dates = ListeningPeriodDates(ListeningPeriod.Month, today, today)

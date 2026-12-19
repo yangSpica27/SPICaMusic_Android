@@ -1,5 +1,9 @@
 package me.spica27.spicamusic.ui.listeningstats
 
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -7,7 +11,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -33,6 +37,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -45,6 +50,8 @@ import me.spica27.spicamusic.R
 import me.spica27.spicamusic.common.entity.getQualityType
 import me.spica27.spicamusic.common.entity.isLossless
 import me.spica27.spicamusic.storage.api.ListeningStats
+import me.spica27.spicamusic.ui.theme.EaseOutStrong
+import me.spica27.spicamusic.ui.theme.LocalReducedMotion
 import me.spica27.spicamusic.ui.theme.Shapes
 import me.spica27.spicamusic.ui.theme.Spacing
 import java.text.NumberFormat
@@ -87,6 +94,7 @@ internal fun ListeningStats.toQualityData(): ListeningQualityData {
 
 @Composable
 internal fun ListeningQuality(
+    dates: ListeningPeriodDates,
     stats: ListeningStats,
     modifier: Modifier = Modifier,
 ) {
@@ -98,51 +106,105 @@ internal fun ListeningQuality(
                     share(quality.lossless, quality.total),
                     stringResource(R.string.listening_stats_lossless_share),
                     Modifier.weight(1f),
+                    supporting = formatListeningDuration(quality.lossless),
                 )
-                StatsMetric(share(quality.hiRes, quality.total), stringResource(R.string.listening_stats_hi_res_share), Modifier.weight(1f))
+                StatsMetric(
+                    share(quality.hiRes, quality.total),
+                    stringResource(R.string.listening_stats_hi_res_share),
+                    Modifier.weight(1f),
+                    supporting = formatListeningDuration(quality.hiRes),
+                )
+            }
+            quality.specs.maxByOrNull { it.value }?.let { (spec, duration) ->
+                Text(
+                    stringResource(R.string.stats_main_spec, specDetails(spec, duration, quality.total)),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
             }
             if (quality.total > 0) CodecDistribution(quality)
         }
+        ListeningTrendCard(dates, stats, losslessShare = true)
         SpecsCard(quality)
     }
 }
+
+// 色条顺序和配色由编码决定。下方明细仍按时长排行，未知格式始终放在末尾。
+private val codecOrder =
+    listOf("FLAC", "AAC", "MP3", "ALAC", "Opus", "Vorbis", "WAV", "PCM", "APE", "AIFF", "AC-3", "E-AC-3", "TrueHD", "DTS")
+        .withIndex()
+        .associate { it.value to it.index }
 
 @Composable
 private fun CodecDistribution(quality: ListeningQualityData) {
     val colors = MaterialTheme.colorScheme
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val palette =
-        listOf(colors.primary, colors.tertiary, colors.secondary, colors.primary.copy(alpha = 0.52f), colors.tertiary.copy(alpha = 0.52f))
-    var knownCount = 0
-    val segments =
-        quality.codecs.map { (codec, duration) ->
-            val tint = if (codec.isEmpty()) colors.outlineVariant else palette[knownCount++ % palette.size]
-            CodecSegment(codec, duration, tint)
+        remember(colors.primary, colors.secondary, colors.tertiary) {
+            val accents = listOf(colors.primary, colors.tertiary, colors.secondary)
+            listOf(1f, 0.58f, 0.80f, 0.44f, 0.68f).flatMap { alpha ->
+                accents.map { it.copy(alpha = alpha) }
+            }
+        }
+
+    fun tint(codec: String): Color =
+        if (codec.isEmpty()) colors.outlineVariant else palette[(codecOrder[codec] ?: codec.hashCode()).mod(palette.size)]
+
+    val reduced = LocalReducedMotion.current
+    val shares =
+        remember(quality.codecs, quality.total) {
+            quality.codecs.mapValues { (_, duration) -> (duration.toDouble() / quality.total).toFloat() }
+        }
+    val transition = updateTransition(shares, label = "formatDistribution")
+    // 离场项保留到宽度收为零，新项从零展开。
+    val codecs =
+        remember(transition.currentState, shares) {
+            (transition.currentState.keys + shares.keys)
+                .sortedWith(compareBy({ it.isEmpty() }, { codecOrder[it] ?: Int.MAX_VALUE }, { it }))
+        }
+    val widths =
+        codecs.map { codec ->
+            key(codec) {
+                transition.animateFloat(
+                    transitionSpec = { if (reduced) snap() else tween(350, easing = EaseOutStrong) },
+                    label = "formatWidth:$codec",
+                ) { it[codec] ?: 0f }
+            }
         }
     Canvas(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .height(20.dp)
+                .testTag("listening_codec_bar")
                 .clip(Shapes.SmallCornerBasedShape),
     ) {
         var offset = 0f
-        segments.forEach { segment ->
-            val width = size.width * (segment.duration.toDouble() / quality.total).toFloat()
+        val sum = widths.sumOf { it.value.toDouble() }.toFloat().coerceAtLeast(0.0001f)
+        codecs.forEachIndexed { index, codec ->
+            val width = size.width * widths[index].value / sum
             val left = if (rtl) size.width - offset - width else offset
-            drawRect(segment.color, Offset(left, 0f), Size(width, size.height))
+            drawRect(tint(codec), Offset(left, 0f), Size(width, size.height))
             offset += width
         }
     }
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(Spacing.Medium),
-        verticalArrangement = Arrangement.spacedBy(Spacing.Small),
-    ) {
-        segments.forEach { segment ->
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.ExtraSmall), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(8.dp).background(segment.color, CircleShape))
-                val label = segment.codec.ifEmpty { stringResource(R.string.listening_stats_unknown_format) }
-                Text("$label ${share(segment.duration, quality.total)}", style = MaterialTheme.typography.labelMedium)
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
+        quality.codecs.forEach { (codec, duration) ->
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.Small),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(8.dp).background(tint(codec), CircleShape))
+                val label = codec.ifEmpty { stringResource(R.string.listening_stats_unknown_format) }
+                Text(label, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                Text(formatListeningDuration(duration), style = MaterialTheme.typography.labelMedium)
+                Text(
+                    share(duration, quality.total),
+                    Modifier.width(54.dp),
+                    textAlign = TextAlign.End,
+                    style = MaterialTheme.typography.labelLarge,
+                )
             }
         }
     }
@@ -150,12 +212,6 @@ private fun CodecDistribution(quality: ListeningQualityData) {
     QualityNote(stringResource(R.string.listening_stats_format_coverage, share(knownDuration, quality.total)))
     if (quality.estimated) QualityNote(stringResource(R.string.listening_stats_estimated_format))
 }
-
-private data class CodecSegment(
-    val codec: String,
-    val duration: Long,
-    val color: Color,
-)
 
 @Composable
 private fun SpecsCard(quality: ListeningQualityData) {
@@ -295,7 +351,7 @@ private fun formatSampleRate(sampleRate: Int): String =
     NumberFormat.getNumberInstance(listeningLocale()).apply { maximumFractionDigits = 3 }.format(sampleRate / 1_000.0)
 
 @Composable
-private fun share(
+internal fun share(
     duration: Long,
     total: Long,
 ): String {
