@@ -1,7 +1,5 @@
 package me.spica27.spicamusic.ui.widget
 
-import android.os.ParcelFileDescriptor
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.Box
@@ -21,55 +19,20 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
-import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
-import androidx.test.runner.lifecycle.Stage
-import org.junit.After
+import me.spica27.spicamusic.ui.ComposeTestHost
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Before
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import kotlin.math.abs
 
 @RunWith(AndroidJUnit4::class)
-class SpringOverscrollTest {
-    @get:Rule
-    val compose = createEmptyComposeRule()
-
-    private lateinit var activity: ComponentActivity
-
-    @Before
-    fun launchHost() {
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val component = instrumentation.targetContext.packageName + "/androidx.activity.ComponentActivity"
-        val descriptor = instrumentation.uiAutomation.executeShellCommand("am start -W -n $component")
-        ParcelFileDescriptor.AutoCloseInputStream(descriptor).bufferedReader().use { it.readText() }
-        compose.waitUntil(timeoutMillis = 10_000) {
-            instrumentation.runOnMainSync {
-                ActivityLifecycleMonitorRegistry
-                    .getInstance()
-                    .getActivitiesInStage(Stage.RESUMED)
-                    .filterIsInstance<ComponentActivity>()
-                    .firstOrNull()
-                    ?.let { activity = it }
-            }
-            ::activity.isInitialized
-        }
-    }
-
-    @After
-    fun finishHost() {
-        if (::activity.isInitialized) compose.runOnUiThread { activity.finish() }
-    }
-
+class SpringOverscrollTest : ComposeTestHost() {
     @Test
     fun reversingAtTheStartMovesTheListInTheSameDragEvent() {
         lateinit var state: LazyListState

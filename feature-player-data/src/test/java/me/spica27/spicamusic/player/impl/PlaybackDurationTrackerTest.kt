@@ -14,13 +14,14 @@ class PlaybackDurationTrackerTest {
     }
 
     @Test
-    fun `seek forward excludes skipped portion`() {
+    fun `seek forward excludes skipped portion for position and elapsed time`() {
         val tracker = PlaybackDurationTracker()
 
         tracker.beginSession(positionMs = 0L, nowMs = 0L)
         tracker.splitOnSeek(oldPositionMs = 10_000L, newPositionMs = 240_000L, nowMs = 10_000L)
 
         assertEquals(20_000L, tracker.playedDurationFromPosition(250_000L))
+        assertEquals(20_000L, tracker.playedDurationFromElapsed(20_000L))
     }
 
     @Test
@@ -31,15 +32,5 @@ class PlaybackDurationTrackerTest {
         tracker.splitOnSeek(oldPositionMs = 60_000L, newPositionMs = 30_000L, nowMs = 60_000L)
 
         assertEquals(80_000L, tracker.playedDurationFromPosition(50_000L))
-    }
-
-    @Test
-    fun `transition duration keeps accumulated listened time after seek`() {
-        val tracker = PlaybackDurationTracker()
-
-        tracker.beginSession(positionMs = 0L, nowMs = 0L)
-        tracker.splitOnSeek(oldPositionMs = 10_000L, newPositionMs = 240_000L, nowMs = 10_000L)
-
-        assertEquals(20_000L, tracker.playedDurationFromElapsed(20_000L))
     }
 }

@@ -17,7 +17,6 @@ class LrcParserTest {
 
     val parsed = LrcParser.parse(lyric)
 
-    assertEquals(1, parsed.size)
     val item = parsed.single() as LyricItem.NormalLyric
     assertEquals(17650L, item.time)
     assertEquals("让我掉下眼泪的", item.content)
@@ -34,7 +33,6 @@ class LrcParserTest {
 
     val parsed = LrcParser.parse(lyric)
 
-    assertEquals(1, parsed.size)
     val item = parsed.single() as LyricItem.WordsLyric
     assertEquals(13200L, item.time)
     assertEquals(13200L, item.startTime)
@@ -54,7 +52,6 @@ class LrcParserTest {
 
     val parsed = LrcParser.parse(lyric)
 
-    assertEquals(1, parsed.size)
     val item = parsed.single() as LyricItem.WordsLyric
     assertEquals(10000L, item.time)
     assertEquals(listOf(10400L, 10800L), item.words.map { it.startTime })
@@ -72,7 +69,6 @@ class LrcParserTest {
 
     val parsed = LrcParser.parse(lyric)
 
-    assertEquals(1, parsed.size)
     val item = parsed.single() as LyricItem.WordsLyric
     assertEquals(10000L, item.time)
     assertEquals(listOf("Wait ", "for it"), item.words.map { it.content })
@@ -87,44 +83,9 @@ class LrcParserTest {
 
     val parsed = LrcParser.parse(lyric)
 
-    assertEquals(1, parsed.size)
     val item = parsed.single() as LyricItem.WordsLyric
     assertEquals(11000L, item.startTime)
     assertTrue(item.endTime >= item.startTime)
-  }
-
-  @Test
-  fun parse_degradesToNormalLyricWhenWordTimingIsBroken() {
-    // 复现线上问题：歌词源生成的逐字时间戳整体错位（恰好为行时间的两倍），
-    // 修复前主句时间取自逐字标签，无法与翻译行按时间配对，被拆成两组
-    val lyric = """
-      [00:00.00]<00:00.00>Produced <00:00.15><00:00.15>by<00:00.31><00:00.31>：<00:00.47><00:00.47>ODESZA<00:00.63>
-      [00:41.76]<01:23.52>I <01:23.55><01:23.55>loved <01:24.18><01:24.18>you <01:24.24><01:24.24>most<01:24.75><01:24.75>.<01:26.93><01:26.93>.<01:29.11><01:29.11>.<01:31.29>
-      [00:41.76]我最爱你
-      [00:49.86]<01:39.72>I <01:39.75><01:39.75>loved <01:40.26><01:40.26>you <01:40.38><01:40.38>most<01:40.98><01:40.98>, <01:41.64><01:41.64>I <01:41.94><01:41.94>love <01:42.24><01:42.24>you <01:42.39><01:42.39>more <01:42.78><01:42.78>now<01:42.90><01:42.90>.<01:42.99>
-      [00:49.86]你是我最爱，如今更爱你了
-    """.trimIndent()
-
-    val parsed = LrcParser.parse(lyric)
-
-    // 主句与翻译两两合并，而不是拆成互不相干的两组
-    assertEquals(3, parsed.size)
-
-    // 逐字时间与行标签一致的行保持逐字歌词
-    val intro = parsed[0] as LyricItem.WordsLyric
-    assertEquals(0L, intro.time)
-    assertTrue(intro.translation.isEmpty())
-
-    // 逐字时间错位的行降级为普通句子，时间取行标签，翻译正确挂载
-    val first = parsed[1] as LyricItem.NormalLyric
-    assertEquals(41760L, first.time)
-    assertEquals("I loved you most...", first.content)
-    assertEquals("我最爱你", first.translation)
-
-    val second = parsed[2] as LyricItem.NormalLyric
-    assertEquals(49860L, second.time)
-    assertEquals("I loved you most, I love you more now.", second.content)
-    assertEquals("你是我最爱，如今更爱你了", second.translation)
   }
 
   @Test
@@ -133,7 +94,6 @@ class LrcParserTest {
 
     val parsed = LrcParser.parse(lyric)
 
-    assertEquals(1, parsed.size)
     val item = parsed.single() as LyricItem.WordsLyric
     assertEquals(5000L, item.time)
     assertEquals(6000L, item.endTime)
@@ -146,7 +106,6 @@ class LrcParserTest {
 
     val parsed = LrcParser.parse(lyric)
 
-    assertEquals(1, parsed.size)
     val item = parsed.single() as LyricItem.NormalLyric
     assertNull(item.translation)
   }
@@ -190,6 +149,20 @@ class LrcParserTest {
     // 主句与翻译一一合并为20项，而不是主句、翻译各占一组共39项
     assertEquals(20, parsed.size)
 
+    // 逐字时间与行标签一致的行保持逐字歌词
+    val intro = parsed[0] as LyricItem.WordsLyric
+    assertEquals(0L, intro.time)
+    assertTrue(intro.translation.isEmpty())
+
+    // 逐字时间错位的行降级为普通句子，时间取行标签，翻译正确挂载
+    val first = parsed.single { it.time == 41_760L } as LyricItem.NormalLyric
+    assertEquals("I loved you most...", first.content)
+    assertEquals("我最爱你", first.translation)
+
+    val later = parsed.single { it.time == 49_860L } as LyricItem.NormalLyric
+    assertEquals("I loved you most, I love you more now.", later.content)
+    assertEquals("你是我最爱，如今更爱你了", later.translation)
+
     // 时间严格递增，且全部落在行时间轴内（未混入两倍时间轴的句子）
     assertTrue(parsed.zipWithNext().all { (a, b) -> a.time < b.time })
     assertTrue(parsed.all { it.time <= 193830L })
@@ -199,7 +172,6 @@ class LrcParserTest {
       when (item) {
         is LyricItem.NormalLyric -> !item.translation.isNullOrBlank()
         is LyricItem.WordsLyric -> item.translation.any { it.content.isNotBlank() }
-        else -> false
       }
     }
     assertEquals(19, withTranslation)

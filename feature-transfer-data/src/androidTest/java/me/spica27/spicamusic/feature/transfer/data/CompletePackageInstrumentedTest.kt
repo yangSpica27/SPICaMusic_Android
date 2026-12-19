@@ -3,7 +3,6 @@ package me.spica27.spicamusic.feature.transfer.data
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
-import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import android.provider.MediaStore
 import androidx.room.Room
@@ -172,60 +171,6 @@ class CompletePackageInstrumentedTest {
             importer.commit(task, file, importer.prepare(file) {}, false) {}
             assertEquals(2, database.transferDao().songs().size)
             assertEquals(2, countTaskFiles(task))
-        }
-
-    @Test
-    fun migration20To21PreservesUserData() =
-        runBlocking(Dispatchers.IO) {
-            val name = "migration-${UUID.randomUUID()}.db"
-            val first = Room.databaseBuilder(context, AppDatabase::class.java, name).build()
-            first.lyricDao().insertLyric(ExtraInfoEntity(mediaId = 99, lyrics = "保存我的歌词", delay = -100, isManual = true))
-            first.playlistDao().insertPlaylistAndGetId(PlaylistEntity(playlistName = "保存我的歌单"))
-            first.close()
-            try {
-                SQLiteDatabase.openDatabase(context.getDatabasePath(name).path, null, SQLiteDatabase.OPEN_READWRITE).use { raw ->
-                    raw.execSQL(
-                        "CREATE TABLE extra_info_old (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, mediaId INTEGER NOT NULL, lyrics TEXT NOT NULL, cover TEXT NOT NULL, delay INTEGER NOT NULL, lyricSourceName TEXT NOT NULL, sourceType TEXT NOT NULL, isManual INTEGER NOT NULL, sourceUri TEXT NOT NULL)",
-                    )
-                    raw.execSQL(
-                        "INSERT INTO extra_info_old SELECT id, mediaId, lyrics, cover, delay, lyricSourceName, sourceType, isManual, sourceUri FROM extra_info",
-                    )
-                    raw.execSQL("DROP TABLE extra_info")
-                    raw.execSQL("ALTER TABLE extra_info_old RENAME TO extra_info")
-                    raw.execSQL("CREATE UNIQUE INDEX index_extra_info_mediaId ON extra_info(mediaId)")
-                    raw.execSQL("DROP TABLE TransferIdentity")
-                    raw.execSQL("DROP TABLE TransferReceipt")
-                    raw.version = 20
-                }
-                val migrated =
-                    Room
-                        .databaseBuilder(
-                            context,
-                            AppDatabase::class.java,
-                            name,
-                        ).addMigrations(AppDatabase.MIGRATION_20_21, AppDatabase.MIGRATION_21_22)
-                        .build()
-                try {
-                    val lyrics = migrated.lyricDao().getLyricWithMediaId(99)!!
-                    assertEquals("保存我的歌词", lyrics.lyrics)
-                    assertEquals(-100L, lyrics.delay)
-                    assertTrue(lyrics.isManual)
-                    assertFalse(lyrics.restoredSnapshot)
-                    assertEquals(
-                        "保存我的歌单",
-                        migrated
-                            .transferDao()
-                            .playlists()
-                            .single()
-                            .playlistName,
-                    )
-                    assertTrue(migrated.transferDao().identities().isEmpty())
-                } finally {
-                    migrated.close()
-                }
-            } finally {
-                context.deleteDatabase(name)
-            }
         }
 
     @Test

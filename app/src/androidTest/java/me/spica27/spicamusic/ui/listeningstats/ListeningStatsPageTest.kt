@@ -1,7 +1,5 @@
 package me.spica27.spicamusic.ui.listeningstats
 
-import android.os.ParcelFileDescriptor
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
@@ -14,7 +12,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -25,9 +22,6 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
-import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
-import androidx.test.runner.lifecycle.Stage
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.common.entity.Album
 import me.spica27.spicamusic.common.entity.Artist
@@ -38,54 +32,22 @@ import me.spica27.spicamusic.storage.api.ListeningDay
 import me.spica27.spicamusic.storage.api.ListeningFormat
 import me.spica27.spicamusic.storage.api.ListeningRank
 import me.spica27.spicamusic.storage.api.ListeningStats
+import me.spica27.spicamusic.ui.ComposeTestHost
 import me.spica27.spicamusic.ui.navigation.AppNavigator
 import me.spica27.spicamusic.ui.navigation.ArtistDetailRoute
 import me.spica27.spicamusic.ui.navigation.LocalBackStack
 import me.spica27.spicamusic.ui.navigation.TextInputDialogRoute
 import me.spica27.spicamusic.ui.navigation.rememberAppNavigator
 import me.spica27.spicamusic.ui.theme.LocalReducedMotion
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
-import org.junit.Before
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.LocalDate
 
 @RunWith(AndroidJUnit4::class)
-class ListeningStatsPageTest {
-    @get:Rule
-    val compose = createEmptyComposeRule()
-
-    private lateinit var activity: ComponentActivity
-
-    @Before
-    fun launchHost() {
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val component = instrumentation.targetContext.packageName + "/androidx.activity.ComponentActivity"
-        val descriptor = instrumentation.uiAutomation.executeShellCommand("am start -W -n $component")
-        val result = ParcelFileDescriptor.AutoCloseInputStream(descriptor).bufferedReader().use { it.readText() }
-        check("Error" !in result) { result }
-        compose.waitUntil(timeoutMillis = 10_000) {
-            instrumentation.runOnMainSync {
-                ActivityLifecycleMonitorRegistry
-                    .getInstance()
-                    .getActivitiesInStage(Stage.RESUMED)
-                    .filterIsInstance<ComponentActivity>()
-                    .firstOrNull()
-                    ?.let { activity = it }
-            }
-            ::activity.isInitialized
-        }
-    }
-
-    @After
-    fun finishHost() {
-        if (::activity.isInitialized) compose.runOnUiThread { activity.finish() }
-    }
-
+class ListeningStatsPageTest : ComposeTestHost() {
     private val today = LocalDate.of(2026, 12, 18)
     private val stats =
         ListeningStats(

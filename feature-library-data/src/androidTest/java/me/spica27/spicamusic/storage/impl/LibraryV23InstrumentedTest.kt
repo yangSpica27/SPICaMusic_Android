@@ -8,6 +8,7 @@ import androidx.sqlite.db.SimpleSQLiteQuery
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.kyant.taglib.TagLib
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onEach
@@ -54,7 +55,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
 
-/** v23 曲库：迁移、重建收尾、关系重建与查询在 Android SQLite 上的行为 */
+/** 在 Android SQLite 上验证历史版本迁移、重建收尾、关系重建与查询。 */
 @RunWith(AndroidJUnit4::class)
 class LibraryV23InstrumentedTest {
     private val context: Context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -74,9 +75,27 @@ class LibraryV23InstrumentedTest {
     // ===== 迁移 =====
 
     @Test
+    fun migrationsFrom20And21PreservePlaylistsAndLyrics() =
+        runBlocking(Dispatchers.IO) {
+            for (version in 20..21) {
+                val db = migratedFrom(version)
+                val lyrics = checkNotNull(db.lyricDao().getLyricWithMediaId(102))
+                assertEquals("[00:01]x", lyrics.lyrics)
+                assertEquals(-321L, lyrics.delay)
+                assertEquals("LOCAL_FILE", lyrics.sourceType)
+                assertEquals("content://old", lyrics.sourceUri)
+                assertTrue(lyrics.isManual)
+                assertEquals("v$version", version == 21, lyrics.restoredSnapshot)
+                assertFalse(lyrics.lyricsSuppressed)
+                assertEquals(listOf("P1", "P2"), db.transferDao().playlists().map { it.playlistName }.sorted())
+                if (version == 20) assertTrue(db.transferDao().identities().isEmpty())
+            }
+        }
+
+    @Test
     fun migration22To23CarriesMarksAndLeavesUserTablesUntouched() =
         runBlocking {
-            val db = migratedFromV22()
+            val db = migratedFrom(22)
             assertEquals(0, count(db, "Song"))
             assertEquals(
                 listOf(Triple(101L, true, false), Triple(103L, true, false), Triple(104L, false, true), Triple(105L, true, false)),
@@ -96,7 +115,7 @@ class LibraryV23InstrumentedTest {
     @Test
     fun listeningStatsBackfillsRetainedEventsAndSurvivesPruning() =
         runBlocking {
-            val db = migratedFromV22()
+            val db = migratedFrom(22)
             val repository = PlayHistoryRepositoryImpl(db.playHistoryDao(), db)
             val legacyDay = Instant.ofEpochMilli(1L).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay()
             val today = LocalDate.now().toEpochDay()
@@ -219,7 +238,7 @@ class LibraryV23InstrumentedTest {
     @Test
     fun rebuildRestoresMarksAndPrunesOnlyMissingPlaylistEntries() =
         runBlocking {
-            val db = migratedFromV22()
+            val db = migratedFrom(22)
             val writer = LibraryWriter(db)
             // 第一批：101、102
             writer.commit(listOf(song(101), song(102)), policy = off, reindex = true)
@@ -540,9 +559,10 @@ class LibraryV23InstrumentedTest {
             buildList { while (cursor.moveToNext()) add(read(cursor)) }
         }
 
-    /** 按 22.json 建出 v22 数据库并写入样本数据，再由 Room 迁移到当前版本。 */
-    private fun migratedFromV22(): AppDatabase {
-        val name = "v22-${UUID.randomUUID()}.db".also(names::add)
+    /** 最早导出的结构是 v22。构造旧库时省去 v21、v22 才增加的表和列，再由 Room 迁移到当前版本。 */
+    private fun migratedFrom(version: Int): AppDatabase {
+        require(version in 20..22)
+        val name = "v$version-${UUID.randomUUID()}.db".also(names::add)
         val schema =
             InstrumentationRegistry
                 .getInstrumentation()
@@ -556,7 +576,13 @@ class LibraryV23InstrumentedTest {
             for (i in 0 until entities.length()) {
                 val entity = entities.getJSONObject(i)
                 val table = entity.getString("tableName")
-                raw.execSQL(entity.getString("createSql").replace("\${TABLE_NAME}", table))
+                if (version < 21 && (table == "TransferIdentity" || table == "TransferReceipt")) continue
+                var sql = entity.getString("createSql").replace("\${TABLE_NAME}", table)
+                if (table == "extra_info") {
+                    if (version < 22) sql = sql.replace(", `lyricsSuppressed` INTEGER NOT NULL DEFAULT 0", "")
+                    if (version < 21) sql = sql.replace(", `restoredSnapshot` INTEGER NOT NULL DEFAULT 0", "")
+                }
+                raw.execSQL(sql)
                 val indices = entity.optJSONArray("indices") ?: continue
                 for (j in 0 until indices.length()) {
                     raw.execSQL(indices.getJSONObject(j).getString("createSql").replace("\${TABLE_NAME}", table))
@@ -578,18 +604,24 @@ class LibraryV23InstrumentedTest {
                 raw.execSQL("INSERT INTO PlaylistSongCrossRef (playlistId, mediaId, insertTime, sortOrder) VALUES (1, $media, 0, $order)")
             }
             raw.execSQL("INSERT INTO PlaylistSongCrossRef (playlistId, mediaId, insertTime, sortOrder) VALUES (2, 102, 0, 100)")
-            raw.execSQL("INSERT INTO extra_info (mediaId, lyrics, cover, delay, lyricSourceName, sourceType, isManual, sourceUri) VALUES (102, '[00:01]x', '', 0, '', 'ONLINE', 1, '')")
+            raw.execSQL("INSERT INTO extra_info (mediaId, lyrics, cover, delay, lyricSourceName, sourceType, isManual, sourceUri) VALUES (102, '[00:01]x', '', -321, '', 'LOCAL_FILE', 1, 'content://old')")
+            if (version == 21) raw.execSQL("UPDATE extra_info SET restoredSnapshot = 1")
             raw.execSQL("INSERT INTO PlayHistory (mediaId, title, artist, album, duration, playedDuration, position, actionType, contextType, contextId, sessionId, deviceId, source, isCompleted, extra, time) VALUES (103, 't', 'a', 'al', 50000, 40000, 0, 0, '', 0, '', '', '', 0, '', 1)")
             raw.execSQL("INSERT INTO SongPlayStat (mediaId, playCount, totalPlayedDuration, completedCount, lastPlayedTime, firstPlayedTime) VALUES (103, 7, 70000, 0, 0, 0)")
-            raw.execSQL("INSERT INTO TransferIdentity (kind, stableId, localId, sourcesJson) VALUES ('track', 'tA', 1, '[]')")
-            raw.execSQL("INSERT INTO TransferIdentity (kind, stableId, localId, sourcesJson) VALUES ('imported_track', 'tB', 4, '[]')")
-            raw.execSQL("INSERT INTO TransferIdentity (kind, stableId, localId, sourcesJson) VALUES ('playlist', 'pA', 1, '[]')")
-            raw.version = 22
+            if (version >= 21) {
+                raw.execSQL("INSERT INTO TransferIdentity (kind, stableId, localId, sourcesJson) VALUES ('track', 'tA', 1, '[]')")
+                raw.execSQL("INSERT INTO TransferIdentity (kind, stableId, localId, sourcesJson) VALUES ('imported_track', 'tB', 4, '[]')")
+                raw.execSQL("INSERT INTO TransferIdentity (kind, stableId, localId, sourcesJson) VALUES ('playlist', 'pA', 1, '[]')")
+            }
+            raw.version = version
         }
         val db =
             Room
                 .databaseBuilder(context, AppDatabase::class.java, name)
-                .addMigrations(AppDatabase.MIGRATION_22_23, AppDatabase.MIGRATION_23_24)
+                .addMigrations(
+                    AppDatabase.MIGRATION_20_21, AppDatabase.MIGRATION_21_22,
+                    AppDatabase.MIGRATION_22_23, AppDatabase.MIGRATION_23_24,
+                )
                 .build()
                 .also(databases::add)
         // 打开即执行迁移和结构校验。

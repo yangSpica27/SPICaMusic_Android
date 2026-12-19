@@ -25,7 +25,12 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.util.lerp
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.withResumed
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import me.spica27.spicamusic.artwork.MusicArtwork
 import me.spica27.spicamusic.artwork.songArtwork
@@ -46,28 +51,46 @@ private const val FADE_MILLIS = 120
 private const val PRIMARY_WAIT_MILLIS = 100L
 private const val TILE_FADE_MILLIS = 150
 private const val TILE_ZOOM_MILLIS = 240
-private val tileDelays = intArrayOf(0, 20, 45, 75, 105)
+private const val TILE_STAGGER_MILLIS = 60L
 
-/** 五张图同时请求。详情优先等主图，避免它加载太慢时挡住其余已就绪的图片。 */
-private class CoverAnimation(
-    val staggered: Boolean,
+/** 列表整张封面共用一次淡入，详情每格分别等自己的图片或回退图就绪。 */
+private class CoverTrack(
+    firstReady: CompletableDeferred<Unit>,
 ) {
-    private val ready = CompletableDeferred<Unit>()
-    private val primaryReady = if (staggered) CompletableDeferred<Unit>() else null
-    val onReady: () -> Unit = { ready.complete(Unit) }
-    val onPrimaryReady: () -> Unit = {
-        primaryReady?.complete(Unit)
-        onReady()
+    val ready = CompletableDeferred<Unit>()
+    val onReady: () -> Unit = {
+        ready.complete(Unit)
+        firstReady.complete(Unit)
     }
     val elapsed = Animatable(0f)
 
-    suspend fun play() {
+    suspend fun animate(duration: Int) {
         ready.await()
-        if (primaryReady != null) {
-            withTimeoutOrNull(PRIMARY_WAIT_MILLIS) { primaryReady.await() }
-        }
-        val duration = if (staggered) tileDelays.last() + TILE_ZOOM_MILLIS else FADE_MILLIS
         elapsed.animateTo(duration.toFloat(), tween(duration, easing = LinearEasing))
+    }
+}
+
+private class CoverAnimation(
+    val staggered: Boolean,
+) {
+    private val firstReady = CompletableDeferred<Unit>()
+    private val tracks = List(if (staggered) COMBINATION_COVER_COUNT else 1) { CoverTrack(firstReady) }
+
+    fun track(index: Int = 0): CoverTrack = tracks[if (staggered) index else 0]
+
+    suspend fun play() {
+        if (!staggered) return track().animate(FADE_MILLIS)
+        firstReady.await()
+        withTimeoutOrNull(PRIMARY_WAIT_MILLIS) { tracks.first().ready.await() }
+        // 每格有自己的最早入场时间。慢图不阻塞后续格子，也不会因共享计时已结束而突然出现。
+        coroutineScope {
+            tracks.forEachIndexed { index, tile ->
+                launch {
+                    delay(index * TILE_STAGGER_MILLIS)
+                    tile.animate(TILE_ZOOM_MILLIS)
+                }
+            }
+        }
     }
 }
 
@@ -84,8 +107,13 @@ private fun rememberCoverAnimation(
         )
     }
     val animation = active ?: return null
-    LaunchedEffect(animation, enabled) {
-        if (enabled) animation.play()
+    val owner = if (animation.staggered) LocalLifecycleOwner.current else null
+    LaunchedEffect(animation, enabled, owner) {
+        if (enabled) {
+            // NavDisplay 在页面滑入期间将场景限制在 STARTED。图片可先加载，转场结束再播放一次。
+            owner?.withResumed { }
+            animation.play()
+        }
         active = null
     }
     return animation.takeIf { enabled }
@@ -115,7 +143,7 @@ fun PlaylistCoverView(
     val contentModifier =
         if (animation != null && !animation.staggered) {
             Modifier.fillMaxSize().graphicsLayer {
-                alpha = LinearOutSlowInEasing.transform((animation.elapsed.value / FADE_MILLIS).coerceIn(0f, 1f))
+                alpha = LinearOutSlowInEasing.transform((animation.track().elapsed.value / FADE_MILLIS).coerceIn(0f, 1f))
             }
         } else {
             Modifier.fillMaxSize()
@@ -131,7 +159,7 @@ fun PlaylistCoverView(
             AudioCover(
                 artwork = coverMediaStoreIds.firstOrNull()?.let(::songArtwork),
                 modifier = contentModifier,
-                onReady = animation?.onReady,
+                onReady = animation?.track()?.onReady,
             )
         }
     }
@@ -202,7 +230,7 @@ private fun ImageCollageContent(
                     AudioCover(
                         artwork = covers[index],
                         modifier = Modifier.weight(1f).aspectRatio(1f).tileEntrance(animation, index),
-                        onReady = if (index == 0) animation?.onPrimaryReady else animation?.onReady,
+                        onReady = animation?.track(index)?.onReady,
                     )
                 }
                 if (row == 1) Spacer(Modifier.weight(1f).aspectRatio(1f))
@@ -218,7 +246,7 @@ private fun Modifier.tileEntrance(
     if (animation == null || !animation.staggered) return this
     // 先固定格子的裁剪边界，只缩放里面的图片。
     return clipToBounds().graphicsLayer {
-        val localTime = animation.elapsed.value - tileDelays[index]
+        val localTime = animation.track(index).elapsed.value
         alpha = LinearOutSlowInEasing.transform((localTime / TILE_FADE_MILLIS).coerceIn(0f, 1f))
         val scale = lerp(1.09f, 1f, EaseOutStrong.transform((localTime / TILE_ZOOM_MILLIS).coerceIn(0f, 1f)))
         scaleX = scale
