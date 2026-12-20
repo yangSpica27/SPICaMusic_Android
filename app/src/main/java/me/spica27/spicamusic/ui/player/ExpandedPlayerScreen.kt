@@ -123,6 +123,7 @@ import me.spica27.spicamusic.player.api.PlayMode
 import me.spica27.spicamusic.player.api.SleepTimerState
 import me.spica27.spicamusic.ui.dialog.artistRouteFor
 import me.spica27.spicamusic.ui.glass.LocalLiquidGlassConfig
+import me.spica27.spicamusic.ui.home.player_bar.PlayerCoverTransition
 import me.spica27.spicamusic.ui.navigation.LocalBackStack
 import me.spica27.spicamusic.ui.navigation.Route
 import me.spica27.spicamusic.ui.navigation.SleepTimerRoute
@@ -134,7 +135,6 @@ import me.spica27.spicamusic.ui.theme.Spacing
 import me.spica27.spicamusic.ui.widget.AudioCover
 import me.spica27.spicamusic.ui.widget.FluidMusicBackground
 import me.spica27.spicamusic.ui.widget.LottieFeedbackIcon
-import me.spica27.spicamusic.ui.widget.ShowOnIdleContent
 import me.spica27.spicamusic.ui.widget.audio_seekbar.AudioDynamicWaveSlider
 import me.spica27.spicamusic.ui.widget.audio_seekbar.AudioWaveSlider
 import me.spica27.spicamusic.ui.widget.audio_seekbar.GlowParticleSeekBar
@@ -152,7 +152,6 @@ import java.io.File
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
-import androidx.compose.ui.util.lerp as floatLerp
 
 // 常量定义
 
@@ -162,13 +161,6 @@ const val DEFAULT_PAGE = 0
 const val QUEUE_PAGE = 1
 private const val PLAYER_SURFACE_ENTER_DURATION_MILLIS = 240
 private const val PLAYER_SURFACE_EXIT_DURATION_MILLIS = 160
-private const val HERO_REVEAL_THRESHOLD = 0.08f
-private const val META_REVEAL_THRESHOLD = 0.18f
-private const val MINI_LYRIC_REVEAL_THRESHOLD = 0.24f
-private const val TAGS_REVEAL_THRESHOLD = 0.28f
-private const val SEEKBAR_REVEAL_THRESHOLD = 0.34f
-private const val PLAYER_CONTROLS_REVEAL_THRESHOLD = 0.48f
-private const val COLLAPSED_HERO_SCALE = 0.82f
 private val EmptyFftDrawData = FloatArray(0)
 
 private enum class PlayerSurface {
@@ -246,7 +238,8 @@ private class PlaybackPositionHolder {
  * 全屏播放器页面
  */
 @Composable
-fun ExpandedPlayerScreen(
+internal fun ExpandedPlayerScreen(
+    coverTransition: PlayerCoverTransition,
     showDynamicBackground: Boolean,
     modifier: Modifier = Modifier,
     viewModel: PlayerViewModel = LocalPlayerViewModel.current,
@@ -301,14 +294,10 @@ fun ExpandedPlayerScreen(
     val songFavorite by viewModel.currentSongFavorite.collectAsStateWithLifecycle()
     val isLike = songFavorite?.takeIf { it.mediaId == mediaId }?.isFavorite
 
-    // 返回手势沿用原来的进度阈值，动态背景单独等待展开动画结束。
+    // 返回手势和封面特效沿用原来的进度阈值，动态背景单独等待展开动画结束。
     val isNearlyExpanded by remember(progressProvider) {
         derivedStateOf { progressProvider() > .99f }
     }
-    val isPlayerPageRevealed by remember(progressProvider) {
-        derivedStateOf { progressProvider() > .4f }
-    }
-
     // 在协程中同步播放位置，避免组合阶段读取高频状态。
     LaunchedEffect(mediaId, animationsEnabled) {
         if (!animationsEnabled) return@LaunchedEffect
@@ -327,6 +316,19 @@ fun ExpandedPlayerScreen(
     // 使用指定的初始页面。
     val pagerState = rememberPagerState(initialPage = initialPage, pageCount = { PAGE_COUNT })
     val amplitudeCache = remember { linkedMapOf<String, List<Int>>() }
+
+    val coverVisible by remember(pagerState) {
+        derivedStateOf {
+            playerSurface == PlayerSurface.Player &&
+                pagerState.currentPage == DEFAULT_PAGE &&
+                !pagerState.isScrollInProgress &&
+                pagerState.currentPageOffsetFraction == 0f
+        }
+    }
+    DisposableEffect(coverTransition, coverVisible) {
+        coverTransition.available = coverVisible
+        onDispose { coverTransition.available = false }
+    }
 
     BackHandler(isNearlyExpanded && animationsEnabled) {
         when {
@@ -442,106 +444,94 @@ fun ExpandedPlayerScreen(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
                                 dragHandle()
-                                ShowOnIdleContent(
-                                    modifier = Modifier.weight(1f),
-                                    visible = isPlayerPageRevealed,
-                                    delayMillis = 225,
-                                    enter = Nav3Transitions.expand().targetContentEnter,
-                                ) {
-                                    PlayerPage(
-                                        playerViewModel = viewModel,
-                                        hazeState = hazeState,
-                                        isSeekingState = isSeekingState,
-                                        currentMediaItem = { currentMediaItem },
-                                        audioQualityInfo = audioQualityInfo,
-                                        realPositionProvider = {
-                                            if (animationsEnabled) {
-                                                positionState.value.toFloat()
-                                            } else {
-                                                positionHolder.realPosition
-                                            }
-                                        },
-                                        seekPositionProvider = {
-                                            if (animationsEnabled) {
-                                                seekValueState.floatValue
-                                            } else {
-                                                positionHolder.seekPosition
-                                            }
-                                        },
-                                        duration = duration,
-                                        isPlaying = isPlaying,
-                                        isLike = isLike,
-                                        playMode = playMode,
-                                        onValueChange = {
-                                            isSeekingState = true
-                                            seekValueState.floatValue = it * duration
-                                            positionHolder.seekPosition = seekValueState.floatValue
-                                        },
-                                        onValueChangeFinished = {
-                                            viewModel.seekTo(seekValueState.floatValue.toLong())
-                                            isSeekingState = false
-                                        },
-                                        onPlayPauseClick = { viewModel.togglePlayPause() },
-                                        onPreviousClick = { viewModel.skipToPrevious() },
-                                        onNextClick = { viewModel.skipToNext() },
-                                        onPlayModeClick = { viewModel.togglePlayMode() },
-                                        onFavoriteClick = { mediaId?.let(viewModel::toggleSongFavorite) },
-                                        onSleepTimerClick = { backStack.add(SleepTimerRoute) },
-                                        onArtistClick = { route -> backStack.add(route) },
-                                        onLyricsClick = { playerSurface = PlayerSurface.Lyrics },
-                                        sleepTimer = sleepTimer,
-                                        onPlaylistClick = {
-                                            coroutineScope.launch {
-                                                pagerState.animateScrollToPage(
-                                                    QUEUE_PAGE,
-                                                    animationSpec =
-                                                        tween(
-                                                            durationMillis = 320,
-                                                            easing = EaseOutEmphasized,
-                                                        ),
-                                                )
-                                            }
-                                        },
-                                        progressProvider = progressProvider,
-                                        isAppInForeground = isAppInForeground,
-                                        animationsEnabled = animationsEnabled,
-                                        amplitudeCache = amplitudeCache,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
-                                }
-                            }
-                        } else {
-                            ShowOnIdleContent(
-                                true,
-                                modifier = Modifier.fillMaxSize(),
-                                delayMillis = 225,
-                                enter = Nav3Transitions.slideUp().targetContentEnter,
-                            ) {
-                                CurrPlaylistPage(
-                                    onNavigateBack = {
+                                PlayerPage(
+                                    coverTransition = coverTransition,
+                                    isNearlyExpanded = isNearlyExpanded,
+                                    playerViewModel = viewModel,
+                                    hazeState = hazeState,
+                                    isSeekingState = isSeekingState,
+                                    currentMediaItem = { currentMediaItem },
+                                    audioQualityInfo = audioQualityInfo,
+                                    realPositionProvider = {
+                                        if (animationsEnabled) {
+                                            positionState.value.toFloat()
+                                        } else {
+                                            positionHolder.realPosition
+                                        }
+                                    },
+                                    seekPositionProvider = {
+                                        if (animationsEnabled) {
+                                            seekValueState.floatValue
+                                        } else {
+                                            positionHolder.seekPosition
+                                        }
+                                    },
+                                    duration = duration,
+                                    isPlaying = isPlaying,
+                                    isLike = isLike,
+                                    playMode = playMode,
+                                    onValueChange = {
+                                        isSeekingState = true
+                                        seekValueState.floatValue = it * duration
+                                        positionHolder.seekPosition = seekValueState.floatValue
+                                    },
+                                    onValueChangeFinished = {
+                                        viewModel.seekTo(seekValueState.floatValue.toLong())
+                                        isSeekingState = false
+                                    },
+                                    onPlayPauseClick = { viewModel.togglePlayPause() },
+                                    onPreviousClick = { viewModel.skipToPrevious() },
+                                    onNextClick = { viewModel.skipToNext() },
+                                    onPlayModeClick = { viewModel.togglePlayMode() },
+                                    onFavoriteClick = { mediaId?.let(viewModel::toggleSongFavorite) },
+                                    onSleepTimerClick = { backStack.add(SleepTimerRoute) },
+                                    onArtistClick = { route -> backStack.add(route) },
+                                    onLyricsClick = { playerSurface = PlayerSurface.Lyrics },
+                                    sleepTimer = sleepTimer,
+                                    onPlaylistClick = {
                                         coroutineScope.launch {
                                             pagerState.animateScrollToPage(
-                                                DEFAULT_PAGE,
+                                                QUEUE_PAGE,
                                                 animationSpec =
                                                     tween(
-                                                        durationMillis = 300,
-                                                        easing = EaseOutCubic,
+                                                        durationMillis = 320,
+                                                        easing = EaseOutEmphasized,
                                                     ),
                                             )
                                         }
                                     },
-                                    navigationIcon = Icons.Rounded.KeyboardArrowDown,
-                                    navigationContentDescription = stringResource(R.string.back_to_player),
-                                    chromeColor = MaterialTheme.colorScheme.surface,
-                                    contentWindowInsets =
-                                        WindowInsets.systemBars.only(
-                                            WindowInsetsSides.Vertical,
-                                        ),
-                                    modifier = Modifier.fillMaxSize(),
-                                    hazeState = hazeState,
-                                    allowStartOverscroll = !pagerState.canScrollBackward,
+                                    progressProvider = progressProvider,
+                                    isAppInForeground = isAppInForeground,
+                                    animationsEnabled = animationsEnabled,
+                                    amplitudeCache = amplitudeCache,
+                                    modifier = Modifier.weight(1f).fillMaxWidth(),
                                 )
                             }
+                        } else {
+                            CurrPlaylistPage(
+                                onNavigateBack = {
+                                    coroutineScope.launch {
+                                        pagerState.animateScrollToPage(
+                                            DEFAULT_PAGE,
+                                            animationSpec =
+                                                tween(
+                                                    durationMillis = 300,
+                                                    easing = EaseOutCubic,
+                                                ),
+                                        )
+                                    }
+                                },
+                                navigationIcon = Icons.Rounded.KeyboardArrowDown,
+                                navigationContentDescription = stringResource(R.string.back_to_player),
+                                chromeColor = MaterialTheme.colorScheme.surface,
+                                contentWindowInsets =
+                                    WindowInsets.systemBars.only(
+                                        WindowInsetsSides.Vertical,
+                                    ),
+                                modifier = Modifier.fillMaxSize(),
+                                hazeState = hazeState,
+                                allowStartOverscroll = !pagerState.canScrollBackward,
+                            )
                         }
                     }
                 }
@@ -608,6 +598,8 @@ private fun MediaItem?.toAudioQualityInfo(): AudioQualityInfo {
  */
 @Composable
 private fun PlayerPage(
+    coverTransition: PlayerCoverTransition,
+    isNearlyExpanded: Boolean,
     playerViewModel: PlayerViewModel,
     hazeState: HazeState,
     currentMediaItem: () -> MediaItem?,
@@ -661,7 +653,10 @@ private fun PlayerPage(
     val scope = rememberCoroutineScope()
     var openingArtist by remember { mutableStateOf(false) }
 
-    val coverEffectsEnabled = animationsEnabled && isAppInForeground && !LocalReducedMotion.current
+    DisposableEffect(coverTransition) {
+        onDispose { coverTransition.player.bounds = null }
+    }
+    val coverEffectsEnabled = isNearlyExpanded && animationsEnabled && isAppInForeground && !LocalReducedMotion.current
 
     val title =
         currentMediaItem
@@ -701,18 +696,12 @@ private fun PlayerPage(
                 modifier =
                     Modifier
                         .aspectRatio(1f)
-                        .graphicsLayer {
-                            val heroReveal =
-                                calculateFadeAlpha(progressProvider(), HERO_REVEAL_THRESHOLD)
-                            alpha = heroReveal
-                            translationY = (1f - heroReveal) * 48f
-                            scaleX = floatLerp(COLLAPSED_HERO_SCALE, 1f, heroReveal)
-                            scaleY = floatLerp(COLLAPSED_HERO_SCALE, 1f, heroReveal)
-                        }.holographicCoverTilt(
+                        .holographicCoverTilt(
                             enabled = coverEffectsEnabled,
                             highlightColor = Color.White,
                             spectralColor = MaterialTheme.colorScheme.tertiary,
-                        ).clip(Shapes.LargeCornerBasedShape),
+                        ).clip(Shapes.LargeCornerBasedShape)
+                        .then(coverTransition.cover(coverTransition.player)),
             ) {
                 AnimatedContent(
                     currentMediaItem.invoke(),
@@ -724,11 +713,10 @@ private fun PlayerPage(
                 ) { currentMediaItem ->
                     AudioCover(
                         artwork = currentMediaItem?.mediaMetadata?.artwork(),
+                        transparentLoading = true,
                         modifier =
                             Modifier
                                 .fillMaxSize()
-                                .clip(Shapes.LargeCornerBasedShape)
-                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                                 .clickHighlight(onClick = onLyricsClick),
                     )
                 }
@@ -763,7 +751,7 @@ private fun PlayerPage(
                 },
             modifier =
                 Modifier.graphicsLayer {
-                    val metaReveal = calculateFadeAlpha(progressProvider(), META_REVEAL_THRESHOLD)
+                    val metaReveal = calculateFadeAlpha(progressProvider(), 0.35f, 0.75f)
                     alpha = metaReveal
                     translationY = (1f - metaReveal) * 24f
                 },
@@ -779,7 +767,7 @@ private fun PlayerPage(
                     .fillMaxWidth()
                     .graphicsLayer {
                         val lyricReveal =
-                            calculateFadeAlpha(progressProvider(), MINI_LYRIC_REVEAL_THRESHOLD)
+                            calculateFadeAlpha(progressProvider(), 0.45f, 0.80f)
                         alpha = lyricReveal
                         translationY = (1f - lyricReveal) * 24f
                     },
@@ -837,7 +825,7 @@ private fun PlayerPage(
                 Modifier
                     .graphicsLayer {
                         val tagsReveal =
-                            calculateFadeAlpha(progressProvider(), TAGS_REVEAL_THRESHOLD)
+                            calculateFadeAlpha(progressProvider(), 0.48f, 0.85f)
                         alpha = tagsReveal
                         translationY = (1f - tagsReveal) * 24f
                     },
@@ -894,7 +882,7 @@ private fun PlayerPage(
                     .fillMaxWidth()
                     .graphicsLayer {
                         val controlsReveal =
-                            calculateFadeAlpha(progressProvider(), PLAYER_CONTROLS_REVEAL_THRESHOLD)
+                            calculateFadeAlpha(progressProvider(), 0.55f, 0.95f)
                         alpha = controlsReveal
                         translationY = (1f - controlsReveal) * 24f
                     },
@@ -953,7 +941,7 @@ private fun SeekBarSection(
         modifier =
             modifier.graphicsLayer {
                 val seekbarReveal =
-                    calculateFadeAlpha(progressProvider(), SEEKBAR_REVEAL_THRESHOLD)
+                    calculateFadeAlpha(progressProvider(), 0.50f, 0.85f)
                 alpha = seekbarReveal
                 translationY = (1f - seekbarReveal) * 24f
             },
@@ -1418,18 +1406,15 @@ fun formatTime(millis: Long): String {
 /**
  * 计算淡入透明度
  * @param progress 当前进度 (0-1)
- * @param threshold 开始淡入的阈值
+ * @param start 开始淡入的进度
+ * @param end 完成淡入的进度
  * @return 透明度值 (0-1)
  */
 private fun calculateFadeAlpha(
     progress: Float,
-    threshold: Float,
-): Float =
-    if (progress < threshold) {
-        0f
-    } else {
-        ((progress - threshold) / (1f - threshold)).coerceIn(0f, 1f)
-    }
+    start: Float,
+    end: Float,
+): Float = ((progress - start) / (end - start)).coerceIn(0f, 1f)
 
 /**
  * 加载音频波形数据

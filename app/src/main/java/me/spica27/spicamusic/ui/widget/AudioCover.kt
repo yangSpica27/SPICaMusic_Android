@@ -48,10 +48,11 @@ fun DefaultMusicCover(modifier: Modifier = Modifier) {
 fun AudioCover(
     artwork: MusicArtwork?,
     modifier: Modifier = Modifier,
+    transparentLoading: Boolean = false,
     onReady: (() -> Unit)? = null,
     placeHolder: @Composable () -> Unit = { DefaultMusicCover() },
 ) {
-    Box(modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
+    Box(modifier = if (transparentLoading) modifier else modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
         if (artwork == null || artwork.isEmpty) {
             placeHolder()
             if (onReady != null) SideEffect(onReady)

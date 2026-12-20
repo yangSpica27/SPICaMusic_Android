@@ -290,7 +290,7 @@ fun CurrPlaylistPage(
             initialFirstVisibleItemIndex = if (entranceAnchor > 0) QUEUE_HEADER_COUNT + entranceAnchor else 0,
         )
 
-    // 入场编排只在页面首次呈现时播放一次（宿主的 ShowOnIdleContent 已经延后了首帧）
+    // 入场编排只在页面首次呈现时播放一次
     var entrancePlayed by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         delay(50)

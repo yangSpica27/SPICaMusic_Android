@@ -57,6 +57,7 @@ internal fun MiniPlayerBar(
     onPlayPause: () -> Unit,
     onOpenQueue: () -> Unit,
     modifier: Modifier = Modifier,
+    coverTransition: PlayerCoverTransition? = null,
     progress: () -> Float = { 0f },
     hazeState: HazeState? = null,
     glassEnabled: Boolean = LocalLiquidGlassConfig.current.enabled,
@@ -90,7 +91,13 @@ internal fun MiniPlayerBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(if (floating) 10.dp else 12.dp),
     ) {
-        AudioCover(artwork = artwork, modifier = Modifier.size(44.dp).clip(appearance.coverShape))
+        AudioCover(
+            artwork = artwork,
+            modifier =
+                Modifier.size(44.dp).clip(appearance.coverShape).then(
+                    coverTransition?.let { it.cover(it.mini) } ?: Modifier,
+                ),
+        )
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, color = foreground, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(artist, color = secondary, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)

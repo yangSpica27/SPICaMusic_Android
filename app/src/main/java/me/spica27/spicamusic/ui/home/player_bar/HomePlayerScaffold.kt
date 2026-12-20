@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -50,6 +51,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.layout.SubcomposeLayoutState
 import androidx.compose.ui.layout.SubcomposeSlotReusePolicy
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -71,7 +73,7 @@ import kotlin.math.roundToInt
 private const val MiniPlayerFadeEnd = 0.3f
 private const val NavigationFadeEnd = 0.5f
 
-private enum class PlayerLayoutSlot { MiniPlayer, Navigation, Page, Player }
+private enum class PlayerLayoutSlot { MiniPlayer, Navigation, Page, Player, Overlay }
 
 /** 尺寸不纳入状态观察，拖拽仅更新布局和绘制。 */
 private class PlayerLayoutMeasurements {
@@ -114,6 +116,7 @@ private class PlayerRevealShape(
 internal fun HomePlayerScaffold(
     playerAvailable: Boolean,
     sheetState: PlayerSheetState,
+    coverTransition: PlayerCoverTransition,
     navigationBar: @Composable () -> Unit,
     miniPlayer: @Composable (dragModifier: Modifier) -> Unit,
     fullScreenPlayer: @Composable (progress: () -> Float, dragModifier: Modifier) -> Unit,
@@ -179,10 +182,10 @@ internal fun HomePlayerScaffold(
 
     // 复用槽位内容，展开进度仅在布局和绘制阶段读取。
     val miniSlot: @Composable () -> Unit =
-        remember(playerAvailable, keyboardVisible, miniPlayer, dragModifier, appearance, enter, exit, hiddenSemantics) {
+        remember(coverTransition, playerAvailable, keyboardVisible, miniPlayer, dragModifier, appearance, enter, exit, hiddenSemantics) {
             {
                 Box(
-                    hiddenSemantics.graphicsLayer {
+                    hiddenSemantics.onPlaced { coverTransition.mini.slot = it }.graphicsLayer {
                         alpha = (1f - progress() / MiniPlayerFadeEnd).coerceIn(0f, 1f)
                     },
                 ) {
@@ -201,7 +204,12 @@ internal fun HomePlayerScaffold(
                                     end = appearance.horizontalMargin,
                                     bottom = appearance.gap,
                                 ),
-                        ) { miniPlayer(dragModifier) }
+                        ) {
+                            DisposableEffect(coverTransition) {
+                                onDispose { coverTransition.mini.bounds = null }
+                            }
+                            miniPlayer(dragModifier)
+                        }
                     }
                 }
             }
@@ -236,6 +244,7 @@ internal fun HomePlayerScaffold(
     val playerSlot: @Composable () -> Unit =
         remember(
             sheetVisible,
+            coverTransition,
             fullScreenPlayer,
             dragModifier,
             colors,
@@ -250,6 +259,7 @@ internal fun HomePlayerScaffold(
                     if (sheetVisible) {
                         Modifier
                             .fillMaxSize()
+                            .onPlaced { coverTransition.player.slot = it }
                             .graphicsLayer {
                                 val fraction = progress()
                                 val miniHeight = (measurements.miniPlayerHeight - miniPlayerGap).coerceAtLeast(0f)
@@ -320,6 +330,14 @@ internal fun HomePlayerScaffold(
                 }
             }.single().measure(Constraints.fixed(width, height))
         val player = subcompose(PlayerLayoutSlot.Player, playerSlot).single().measure(Constraints.fixed(width, height))
+        val overlay =
+            if (sheetVisible) {
+                subcompose(PlayerLayoutSlot.Overlay) {
+                    PlayerCoverTransitionOverlay(coverTransition, appearance.coverShape)
+                }.single().measure(Constraints.fixed(width, height))
+            } else {
+                null
+            }
         layout(width, height) {
             val fraction = progress()
             val top = (measurements.travel * (1f - fraction)).roundToInt()
@@ -333,6 +351,7 @@ internal fun HomePlayerScaffold(
                 mini.placeRelative(0, top)
                 player.placeRelative(0, top)
             }
+            overlay?.place(0, top)
         }
     }
 }

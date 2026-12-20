@@ -22,6 +22,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -36,6 +37,7 @@ import me.spica27.spicamusic.ui.home.page.MusicPage
 import me.spica27.spicamusic.ui.home.player_bar.HomeNavigationBar
 import me.spica27.spicamusic.ui.home.player_bar.HomePlayerScaffold
 import me.spica27.spicamusic.ui.home.player_bar.MiniPlayerBar
+import me.spica27.spicamusic.ui.home.player_bar.PlayerCoverTransition
 import me.spica27.spicamusic.ui.home.player_bar.PlayerSheetHandle
 import me.spica27.spicamusic.ui.home.player_bar.rememberPlayerSheetState
 import me.spica27.spicamusic.ui.navigation.HomeRoute
@@ -67,12 +69,19 @@ fun HomeScreen() {
     val duration = playerViewModel.currentDuration.collectAsStateWithLifecycle()
     val reducedMotion = LocalReducedMotion.current
     val sheetState = rememberPlayerSheetState()
+    val miniLayer = rememberGraphicsLayer()
+    val playerLayer = rememberGraphicsLayer()
+    val coverTransition =
+        remember(sheetState, miniLayer, playerLayer) {
+            PlayerCoverTransition(sheetState, miniLayer, playerLayer)
+        }
     var initialPlayerPage by rememberSaveable { mutableIntStateOf(DEFAULT_PAGE) }
     val pageStateHolder = rememberSaveableStateHolder()
 
     HomePlayerScaffold(
         playerAvailable = mediaItem != null,
         sheetState = sheetState,
+        coverTransition = coverTransition,
         layout = bottomBarLayout,
         active = active,
         onMiniPlayerDragStart = { initialPlayerPage = DEFAULT_PAGE },
@@ -88,7 +97,9 @@ fun HomeScreen() {
         miniPlayer = { dragModifier ->
             val metadata = displayedMediaItem?.mediaMetadata
             MiniPlayerBar(
-                title = metadata?.title?.toString() ?: stringResource(R.string.unknown_song),
+                coverTransition = coverTransition,
+                title =
+                    metadata?.title?.toString() ?: stringResource(R.string.unknown_song),
                 artist = metadata?.artist?.toString() ?: stringResource(R.string.unknown_artist),
                 artwork = metadata?.artwork(),
                 isPlaying = isPlaying,
@@ -111,6 +122,7 @@ fun HomeScreen() {
         fullScreenPlayer = { progress, dragModifier ->
             val collapse = { sheetState.animateTo(false, reducedMotion) }
             ExpandedPlayerScreen(
+                coverTransition = coverTransition,
                 showDynamicBackground = sheetState.isFullyExpanded,
                 onCollapse = collapse,
                 progressProvider = progress,
