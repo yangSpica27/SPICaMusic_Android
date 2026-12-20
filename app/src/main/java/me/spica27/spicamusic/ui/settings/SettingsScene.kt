@@ -1049,9 +1049,9 @@ private fun rememberProgressWaveformOptions(): ImmutableList<SettingsOption> {
     val dynamicDesc = stringResource(R.string.waveform_dynamic_desc)
     val timeDomain = stringResource(R.string.progress_bar_style_time_domain_waveform)
     val timeDomainDesc = stringResource(R.string.waveform_time_domain_desc)
-    val glow = stringResource(R.string.progress_bar_style_glow_particles)
-    val glowDesc = stringResource(R.string.waveform_glow_particles_desc)
-    return remember(dynamic, dynamicDesc, timeDomain, timeDomainDesc, glow, glowDesc) {
+    val material2 = stringResource(R.string.progress_bar_style_material_2)
+    val material2Desc = stringResource(R.string.waveform_material_2_desc)
+    return remember(dynamic, dynamicDesc, timeDomain, timeDomainDesc, material2, material2Desc) {
         ImmutableList.copyOf(
             listOf(
                 SettingsOption(
@@ -1067,10 +1067,10 @@ private fun rememberProgressWaveformOptions(): ImmutableList<SettingsOption> {
                     Icons.AutoMirrored.Filled.ShowChart,
                 ),
                 SettingsOption(
-                    ProgressBarStyle.GlowParticles.value,
-                    glow,
-                    glowDesc,
-                    Icons.Default.AutoAwesome,
+                    ProgressBarStyle.Material2.value,
+                    material2,
+                    material2Desc,
+                    Icons.Default.Waves,
                 ),
             ),
         )

@@ -20,9 +20,9 @@ sealed class ProgressBarStyle(
         "时域波形",
     )
 
-    object GlowParticles : ProgressBarStyle(
-        "glow_particles",
-        "辉光粒子",
+    object Material2 : ProgressBarStyle(
+        "material_2",
+        "Material 2",
     )
 
     override fun toString(): String = name
@@ -32,11 +32,12 @@ sealed class ProgressBarStyle(
             when (value) {
                 DynamicWaveform.value -> DynamicWaveform
                 TimeDomainWaveform.value -> TimeDomainWaveform
-                GlowParticles.value -> GlowParticles
+                // 将旧版辉光粒子选项映射到替代样式
+                Material2.value, "glow_particles" -> Material2
                 else -> TimeDomainWaveform
             }
 
         val presets: List<ProgressBarStyle>
-            get() = listOf(DynamicWaveform, TimeDomainWaveform, GlowParticles)
+            get() = listOf(DynamicWaveform, TimeDomainWaveform, Material2)
     }
 }

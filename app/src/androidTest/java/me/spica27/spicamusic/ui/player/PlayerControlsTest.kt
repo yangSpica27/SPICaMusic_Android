@@ -67,7 +67,7 @@ class PlayerControlsTest : ComposeTestHost() {
 
     @Test
     fun everySliderCommitsOneSeekAndRestoresQualityLabel() {
-        val styles = listOf(ProgressBarStyle.DynamicWaveform, ProgressBarStyle.TimeDomainWaveform, ProgressBarStyle.GlowParticles)
+        val styles = ProgressBarStyle.presets
         var style by mutableStateOf<ProgressBarStyle>(styles.first())
         var seeking by mutableStateOf(false)
         var position by mutableFloatStateOf(0f)

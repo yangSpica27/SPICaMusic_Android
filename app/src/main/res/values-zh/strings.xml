@@ -425,7 +425,7 @@
   <string name="settings_progress_bar_style">进度条样式</string>
   <string name="progress_bar_style_dynamic_waveform">动态波形</string>
   <string name="progress_bar_style_time_domain_waveform">时域波形</string>
-  <string name="progress_bar_style_glow_particles">辉光粒子</string>
+  <string name="progress_bar_style_material_2">Material 2</string>
   <string name="settings_theme_color_style">主题色风格</string>
   <string name="theme_color_style_textured">质感化</string>
   <string name="theme_color_style_flat">扁平化</string>
@@ -798,7 +798,7 @@
   <string name="cover_off_desc">点击封面不做任何响应</string>
   <string name="waveform_dynamic_desc">波形柱随声音实时跳动</string>
   <string name="waveform_time_domain_desc">预先展示整首歌的波形轮廓</string>
-  <string name="waveform_glow_particles_desc">纤细轨道、发光端点与轻盈粒子拖尾</string>
+  <string name="waveform_material_2_desc">波幅向圆形滑块逐渐增大</string>
 
   <!-- 歌单创建页面 -->
   <string name="playlist_name_error_duplicate">已有同名歌单</string>
