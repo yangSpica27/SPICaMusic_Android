@@ -1,3 +1,5 @@
+@file:Suppress("ktlint:standard:function-naming")
+
 package me.spica27.spicamusic.ui.player
 
 import androidx.compose.animation.AnimatedContent
@@ -20,7 +22,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -110,8 +111,7 @@ fun MiniLyric(
             }
         }
 
-    // 加载中显示可见的占位符（mini 歌词是全屏歌词的唯一入口，槽位不能消失），
-    // 无歌词显示占位文案
+    // 加载中与无歌词时都保留可点击的预览行。
     val displayText =
         when {
             !lyrics.isNullOrEmpty() -> currentLineText.orEmpty()
@@ -119,17 +119,32 @@ fun MiniLyric(
             else -> null
         }
 
+    MiniLyricLine(
+        text = displayText,
+        lyricsSuppressed = uiState.lyricsSuppressed,
+        onClick = onClick,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun MiniLyricLine(
+    text: String?,
+    lyricsSuppressed: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Box(
         modifier =
             modifier
                 .clip(Shapes.MediumCornerBasedShape)
                 .clickable(onClickLabel = stringResource(R.string.tab_lrc)) { onClick.invoke() }
-                .padding(horizontal = Spacing.Medium, vertical = Spacing.Small)
+                .padding(vertical = Spacing.ExtraSmall)
                 .heightIn(min = 20.dp),
-        contentAlignment = Alignment.Center,
+        contentAlignment = Alignment.CenterStart,
     ) {
         AnimatedContent(
-            targetState = displayText,
+            targetState = text,
             contentKey = { it ?: "placeholder" },
             transitionSpec = {
                 materialSharedAxisYIn(true) togetherWith materialSharedAxisYOut(true)
@@ -138,7 +153,7 @@ fun MiniLyric(
         ) { line ->
             val isPlaceholder = line == null || line == LOADING_PLACEHOLDER
             Text(
-                text = line ?: stringResource(if (uiState.lyricsSuppressed) R.string.lyrics_no_match else R.string.no_lyrics),
+                text = line ?: stringResource(if (lyricsSuppressed) R.string.lyrics_no_match else R.string.no_lyrics),
                 style = MaterialTheme.typography.bodyMedium,
                 color =
                     if (isPlaceholder) {
@@ -148,7 +163,6 @@ fun MiniLyric(
                     },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
             )
         }

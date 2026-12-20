@@ -50,9 +50,7 @@ class PlayerViewModel(
 ) : ViewModel() {
     // ==================== 播放状态 ====================
 
-    /**
-     * 是否正在播放
-     */
+    /** 播放器界面共用此状态，过滤切歌缓冲期间短暂的暂停回调。 */
     @OptIn(FlowPreview::class)
     val isPlaying: StateFlow<Boolean> =
         player.isPlaying
@@ -60,10 +58,7 @@ class PlayerViewModel(
             .distinctUntilChanged()
             .conflate()
             .flowOn(Dispatchers.Default)
-            .stateIn(viewModelScope, SharingStarted.Eagerly, false)
-
-    /** 播放控件直接使用播放器回调的状态，及时响应暂停和恢复。 */
-    internal val transportIsPlaying: StateFlow<Boolean> = player.isPlaying
+            .stateIn(viewModelScope, SharingStarted.Eagerly, player.isPlaying.value)
 
     /**
      * 当前播放模式

@@ -1,7 +1,8 @@
-@file:Suppress("FunctionName")
+@file:Suppress("FunctionName", "ktlint:standard:function-naming")
 
 package me.spica27.spicamusic.ui.player
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
@@ -16,17 +17,14 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -40,16 +38,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -60,11 +55,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,11 +71,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -104,12 +94,12 @@ import me.spica27.spicamusic.ui.theme.Shapes
 import me.spica27.spicamusic.ui.theme.Spacing
 import me.spica27.spicamusic.ui.theme.entrance
 import me.spica27.spicamusic.ui.widget.clickHighlight
+import me.spica27.spicamusic.ui.widget.materialSharedAxisX
+import me.spica27.spicamusic.ui.widget.rememberSlideDistance
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
-import kotlin.math.atan2
 import kotlin.math.cos
-import kotlin.math.roundToInt
 import kotlin.math.sin
 
 private val SleepTimerOptionsMinutes = listOf(15, 30, 45, 60, 90)
@@ -133,22 +123,6 @@ private const val RING_TICK_MILLIS = 1000
  */
 private const val SELECTION_SETTLE_MILLIS = 140L
 
-/**
- * 自定义时长边界与步进（分钟）。
- */
-private const val CUSTOM_MIN_MINUTES = 5
-private const val CUSTOM_MAX_MINUTES = 240
-private const val CUSTOM_STEP_MINUTES = 5
-
-/** 整个可调范围 */
-private const val CUSTOM_RANGE_MINUTES = (CUSTOM_MAX_MINUTES - CUSTOM_MIN_MINUTES).toFloat()
-
-/** 自定义起始值 */
-private const val CUSTOM_DEFAULT_MINUTES = 20
-
-/** 圆心死区比例 */
-private const val DIAL_DEAD_ZONE_RATIO = 0.15f
-
 /** 环跳跃阈值 */
 private const val RING_JUMP_THRESHOLD = 0.01f
 
@@ -157,201 +131,156 @@ fun SleepTimerDialogContent() {
     val backStack = LocalBackStack.current
     val viewModel = LocalPlayerViewModel.current
     val timer by viewModel.sleepTimer.collectAsStateWithLifecycle()
+    SleepTimerDialog(
+        timer = timer,
+        onSetTimer = viewModel::setSleepTimer,
+        onCancelTimer = viewModel::cancelSleepTimer,
+        onDismiss = { backStack.removeLastOrNull() },
+    )
+}
+
+@Composable
+internal fun SleepTimerDialog(
+    timer: SleepTimerState?,
+    onSetTimer: (Long) -> Unit,
+    onCancelTimer: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     val scope = rememberCoroutineScope()
-
     var dismissing by remember { mutableStateOf(false) }
+    var editorMinutes by rememberSaveable { mutableStateOf<Int?>(null) }
+    var playEntrance by remember { mutableStateOf(editorMinutes == null) }
+    val editing = editorMinutes != null
+    val compact = LocalWindowInfo.current.containerDpSize.height < 550.dp
+    val reducedMotion = LocalReducedMotion.current
+    val slideDistance = rememberSlideDistance(Spacing.Huge)
 
-    // 自定义模式，同一枚环从"还剩多少"改任"设多久"，下半区换成提交按钮
-    var editing by remember { mutableStateOf(false) }
-    var customMinutes by remember { mutableIntStateOf(CUSTOM_DEFAULT_MINUTES) }
-
-    // 入场瀑布只在首次显影时跑，从自定义返回是回到刚才那一屏，再排一遍队会啰嗦
-    var everEdited by remember { mutableStateOf(false) }
+    BackHandler(enabled = editing && !dismissing) { editorMinutes = null }
 
     fun dismissAnimated(settle: Long = 0L) {
         if (dismissing) return
         dismissing = true
         scope.launch {
             if (settle > 0L) delay(settle)
-            backStack.removeLastOrNull()
+            onDismiss()
         }
     }
 
-    // 对不上任何预设的时长就是自定义来的，入口那行要把它显示出来
-    val activeCustomMinutes =
-        timer
-            ?.durationMs
-            ?.let { TimeUnit.MILLISECONDS.toMinutes(it).toInt() }
-            ?.takeIf { it !in SleepTimerOptionsMinutes }
-
-    // 带着当前值进自定义，正在走的定时器先吸附到最近一档，没有则用默认值
-    fun beginEditing() {
-        customMinutes =
-            timer
-                ?.durationMs
-                ?.let { snapCustomMinutes(TimeUnit.MILLISECONDS.toMinutes(it).toFloat()) }
-                ?: CUSTOM_DEFAULT_MINUTES
-        everEdited = true
-        editing = true
+    fun startTimer(durationMs: Long) {
+        if (dismissing) return
+        onSetTimer(durationMs)
+        dismissAnimated(settle = SELECTION_SETTLE_MILLIS)
     }
 
-    DialogContainer {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = Spacing.Large, vertical = Spacing.Large),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            DialogHeader(
-                editing = editing,
-                onBack = { editing = false },
-                onDismiss = { dismissAnimated() },
-            )
-            TimerHero(
-                timer = timer,
-                editing = editing,
-                customMinutes = customMinutes,
-                onCustomMinutesChange = { customMinutes = it },
-            )
-            Spacer(modifier = Modifier.height(Spacing.Large))
-
-            // 下半区整块换人。两种模式高度差不少，交给 SizeTransform 抹平
-            AnimatedContent(
-                targetState = editing,
-                transitionSpec = {
-                    fadeIn(ListItemFadeInSpec) togetherWith
-                        fadeOut(ListItemFadeOutSpec) using
-                        SizeTransform(clip = false) { _, _ ->
-                            tween(280, easing = EaseOutEmphasized)
+    // 编辑时固定面板，滚轮的纵向手势不再带动整个弹窗形变。
+    DialogContainer(
+        modifier = Modifier.widthIn(max = 480.dp),
+        enableGlass = false,
+        enableElasticDrag = !editing,
+    ) {
+        AnimatedContent(
+            targetState = editorMinutes,
+            transitionSpec = {
+                val transform =
+                    if (reducedMotion) {
+                        fadeIn(tween(100)) togetherWith fadeOut(tween(100))
+                    } else {
+                        materialSharedAxisX(forward = targetState != null, slideDistance = slideDistance)
+                    }
+                transform using
+                    SizeTransform { _, _ ->
+                        tween(if (reducedMotion) 0 else 250, easing = EaseOutEmphasized)
+                    }
+            },
+            label = "sleepTimerPage",
+        ) { initialMinutes ->
+            if (initialMinutes != null) {
+                SleepTimerDurationPicker(
+                    initialMinutes = initialMinutes,
+                    compact = compact,
+                    timerActive = timer != null,
+                    enabled = editing && !dismissing,
+                    onBack = { editorMinutes = null },
+                    onClose = { dismissAnimated() },
+                    onStart = { startTimer(TimeUnit.MINUTES.toMillis(it.toLong())) },
+                )
+            } else {
+                val activeMinutes = timer?.durationMs?.let { TimeUnit.MILLISECONDS.toMinutes(it).toInt() }
+                Column(
+                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(Spacing.Large),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().entrance(order = 0, play = playEntrance),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_sleep_timer_dialog_title),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(onClick = { dismissAnimated() }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = stringResource(R.string.cancel),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
-                },
-                label = "sleep_timer_mode",
-            ) { isEditing ->
-                if (isEditing) {
-                    StartTimerButton(
-                        enabled = !dismissing,
+                    }
+                    if (compact) {
+                        Text(
+                            text =
+                                timer?.let { formatSleepTimerRemaining(it.remainingMs) }
+                                    ?: stringResource(R.string.settings_sleep_timer_dialog_subtitle),
+                            style = if (timer == null) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.headlineSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    } else {
+                        TimerHero(timer = timer, playEntrance = playEntrance)
+                    }
+                    Spacer(Modifier.height(Spacing.Large))
+                    PresetRow(
+                        activeDurationMs = timer?.durationMs,
+                        enabled = !editing && !dismissing,
+                        playEntrance = playEntrance,
+                        onSelect = ::startTimer,
+                    )
+                    CustomDurationRow(
+                        activeMinutes = activeMinutes?.takeIf { it !in SleepTimerOptionsMinutes },
+                        enabled = !editing && !dismissing,
+                        playEntrance = playEntrance,
                         onClick = {
-                            viewModel.setSleepTimer(TimeUnit.MINUTES.toMillis(customMinutes.toLong()))
-                            dismissAnimated(settle = SELECTION_SETTLE_MILLIS)
+                            // 只在打开编辑器时取一次值，倒计时刷新不能重置滚轮。
+                            playEntrance = false
+                            editorMinutes = initialSleepTimerMinutes(activeMinutes)
                         },
                     )
-                } else {
-                    Column {
-                        PresetRow(
-                            activeDurationMs = timer?.durationMs,
-                            enabled = !dismissing,
-                            playEntrance = !everEdited,
-                            onSelect = { durationMs ->
-                                viewModel.setSleepTimer(durationMs)
-                                dismissAnimated(settle = SELECTION_SETTLE_MILLIS)
-                            },
-                        )
-                        CustomDurationRow(
-                            activeMinutes = activeCustomMinutes,
-                            enabled = !dismissing,
-                            playEntrance = !everEdited,
-                            onClick = { beginEditing() },
-                        )
-                        CancelTimerButton(
-                            visible = timer != null && !dismissing,
-                            onClick = {
-                                viewModel.cancelSleepTimer()
-                                dismissAnimated()
-                            },
-                        )
-                    }
+                    CancelTimerButton(
+                        visible = timer != null && !dismissing,
+                        onClick = {
+                            onCancelTimer()
+                            dismissAnimated()
+                        },
+                    )
                 }
             }
         }
     }
 }
 
-/**
- * 标题行。
- *
- * 自定义模式下左侧滑出返回箭头，标题跟着换，右侧的关闭一直留着，
- * 免得进了自定义就找不到出口。
- */
-@Composable
-private fun DialogHeader(
-    editing: Boolean,
-    onBack: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .entrance(order = 0),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        AnimatedVisibility(
-            visible = editing,
-            enter = fadeIn(ListItemFadeInSpec) + expandHorizontally(tween(240, easing = EaseOutEmphasized)),
-            exit = fadeOut(ListItemFadeOutSpec) + shrinkHorizontally(tween(180, easing = EaseOutEmphasized)),
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(R.string.back),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        Text(
-            text =
-                if (editing) {
-                    stringResource(R.string.settings_sleep_timer_custom)
-                } else {
-                    stringResource(R.string.settings_sleep_timer_dialog_title)
-                },
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.weight(1f),
-        )
-        IconButton(onClick = onDismiss) {
-            Icon(
-                imageVector = Icons.Rounded.Close,
-                contentDescription = stringResource(R.string.cancel),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-/**
- * 倒计时环。
- */
 @Composable
 private fun TimerHero(
     timer: SleepTimerState?,
-    editing: Boolean,
-    customMinutes: Int,
-    onCustomMinutesChange: (Int) -> Unit,
+    playEntrance: Boolean,
 ) {
-    // 编辑时环表示"要设多久"，其余时候表示"还剩多少"，两者共用同一条动画
-    val sweepTarget =
-        if (editing) {
-            customFractionOf(customMinutes)
-        } else {
-            timer?.let { (it.remainingMs.toFloat() / it.durationMs).coerceIn(0f, 1f) } ?: 0f
-        }
-    val sweep = rememberRingSweep(sweepTarget)
-
-    val hint =
-        when {
-            editing -> stringResource(R.string.settings_sleep_timer_custom_hint)
-            timer != null -> stringResource(R.string.settings_sleep_timer_preset_subtitle)
-            else -> stringResource(R.string.settings_sleep_timer_dialog_subtitle)
-        }
-
-    Box(
+    val sweep = rememberRingSweep(timer?.let { it.remainingMs.toFloat() / it.durationMs } ?: 0f)
+    Column(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .entrance(order = 1)
+                .entrance(order = 1, play = playEntrance)
                 .clip(Shapes.ExtraLarge2CornerBasedShape)
                 .background(
                     Brush.verticalGradient(
@@ -359,163 +288,22 @@ private fun TimerHero(
                         1f to Color.Transparent,
                     ),
                 ).padding(top = Spacing.ExtraLarge, bottom = Spacing.Large),
-        contentAlignment = Alignment.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            // ± 用 SpaceBetween 顶到两端，环占中间的余量，按钮进出时环始终居中
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                StepButton(
-                    visible = editing,
-                    icon = Icons.Rounded.Remove,
-                    contentDescription =
-                        stringResource(
-                            R.string.settings_sleep_timer_step_decrease,
-                            CUSTOM_STEP_MINUTES,
-                        ),
-                    enabled = customMinutes > CUSTOM_MIN_MINUTES,
-                    onClick = { onCustomMinutesChange(customMinutes - CUSTOM_STEP_MINUTES) },
-                )
-                Box(
-                    modifier = Modifier.weight(1f),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    TimerRing(
-                        sweep = sweep,
-                        glowActive = editing || timer != null,
-                        knob = editing,
-                        modifier =
-                            if (editing) {
-                                Modifier.ringDial(
-                                    minutes = customMinutes,
-                                    onMinutesChange = onCustomMinutesChange,
-                                )
-                            } else {
-                                Modifier
-                            },
-                    ) {
-                        RingCenter(
-                            timer = timer,
-                            editing = editing,
-                            customMinutes = customMinutes,
-                        )
-                    }
-                }
-                StepButton(
-                    visible = editing,
-                    icon = Icons.Rounded.Add,
-                    contentDescription =
-                        stringResource(
-                            R.string.settings_sleep_timer_step_increase,
-                            CUSTOM_STEP_MINUTES,
-                        ),
-                    enabled = customMinutes < CUSTOM_MAX_MINUTES,
-                    onClick = { onCustomMinutesChange(customMinutes + CUSTOM_STEP_MINUTES) },
-                )
-            }
-            Spacer(modifier = Modifier.height(Spacing.Large))
-            Text(
-                text = hint,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = Spacing.Large),
-            )
+        TimerRing(sweep = sweep, glowActive = timer != null) {
+            RingCenter(timer)
         }
-    }
-}
-
-/**
- * 把环变成可拖的拨盘。
- */
-@Composable
-private fun Modifier.ringDial(
-    minutes: Int,
-    onMinutesChange: (Int) -> Unit,
-): Modifier {
-    val haptics = LocalHapticFeedback.current
-    val currentMinutes = rememberUpdatedState(minutes)
-    val currentCallback = rememberUpdatedState(onMinutesChange)
-
-    return pointerInput(Unit) {
-        var lastAngle = 0f
-        var raw = 0f
-
-        detectDragGestures(
-            onDragStart = { offset ->
-                val ringCenter = Offset(size.width / 2f, size.height / 2f)
-                lastAngle = angleAt(offset, ringCenter)
-                raw = currentMinutes.value.toFloat()
-            },
-        ) { change, _ ->
-            // 吃掉事件，否则纵向分量会被面板的下拉关闭和内容滚动抢走
-            change.consume()
-
-            val ringCenter = Offset(size.width / 2f, size.height / 2f)
-            val angle = angleAt(change.position, ringCenter)
-            val radius = (change.position - ringCenter).getDistance()
-
-            if (radius >= minOf(size.width, size.height) * DIAL_DEAD_ZONE_RATIO) {
-                var delta = angle - lastAngle
-                // 跨 ±180° 的接缝要折回来，否则一步会被当成绕了大半圈
-                if (delta > 180f) delta -= 360f
-                if (delta < -180f) delta += 360f
-
-                raw =
-                    (raw + delta / 360f * CUSTOM_RANGE_MINUTES)
-                        .coerceIn(CUSTOM_MIN_MINUTES.toFloat(), CUSTOM_MAX_MINUTES.toFloat())
-
-                val snapped = snapCustomMinutes(raw)
-                if (snapped != currentMinutes.value) {
-                    haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                    currentCallback.value(snapped)
-                }
-            }
-            // 死区里也要更新基准，否则手指移回来会突跳一大截
-            lastAngle = angle
-        }
-    }
-}
-
-/**
- * 环两侧的步进按钮。
- *
- * 拨盘给手感，它给精度，也是这个控件唯一的键盘与读屏入口。
- */
-@Composable
-private fun StepButton(
-    visible: Boolean,
-    icon: ImageVector,
-    contentDescription: String,
-    enabled: Boolean,
-    onClick: () -> Unit,
-) {
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn(ListItemFadeInSpec) + expandHorizontally(tween(240, easing = EaseOutEmphasized)),
-        exit = fadeOut(ListItemFadeOutSpec) + shrinkHorizontally(tween(180, easing = EaseOutEmphasized)),
-    ) {
-        Box(
-            modifier =
-                Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .clickHighlight(enabled = enabled, onClick = onClick),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint =
-                    MaterialTheme.colorScheme.onSurface
-                        .copy(alpha = if (enabled) 1f else 0.38f),
-                modifier = Modifier.size(22.dp),
-            )
-        }
+        Spacer(Modifier.height(Spacing.Large))
+        Text(
+            text =
+                stringResource(
+                    if (timer != null) R.string.settings_sleep_timer_preset_subtitle else R.string.settings_sleep_timer_dialog_subtitle,
+                ),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = Spacing.Large),
+        )
     }
 }
 
@@ -523,7 +311,6 @@ private fun StepButton(
 private fun TimerRing(
     sweep: State<Float>,
     glowActive: Boolean,
-    knob: Boolean,
     modifier: Modifier = Modifier,
     centerContent: @Composable () -> Unit,
 ) {
@@ -531,7 +318,7 @@ private fun TimerRing(
 
     val ringColor = MaterialTheme.colorScheme.primary
     val ringAccent = MaterialTheme.colorScheme.tertiary
-    val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+    val trackColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.22f)
     val headCoreColor = MaterialTheme.colorScheme.onPrimary
 
     Box(
@@ -556,7 +343,7 @@ private fun TimerRing(
                 center = center,
             )
             drawArc(
-                color = trackColor.copy(alpha = 0.9f),
+                color = trackColor,
                 startAngle = -90f,
                 sweepAngle = 360f,
                 useCenter = false,
@@ -586,8 +373,7 @@ private fun TimerRing(
                 )
             }
 
-            // 旋钮态即使停在最小值也要留住这个点，否则拨盘看不出来能拖
-            if (fraction <= 0f && !knob) return@Canvas
+            if (fraction <= 0f) return@Canvas
 
             // 弧头亮点：把"走到哪儿了"标到一个精确的点上，环因此有了朝向
             val headRad = Math.toRadians((-90f + 360f * fraction).toDouble())
@@ -596,9 +382,8 @@ private fun TimerRing(
                     x = center.x + (diameter / 2f) * cos(headRad).toFloat(),
                     y = center.y + (diameter / 2f) * sin(headRad).toFloat(),
                 )
-            // 旋钮比进度点大一圈，看着就该拿手指去拨
-            val haloRadius = if (knob) stroke * 2.1f else stroke * 1.5f
-            val coreRadius = if (knob) stroke * 0.62f else stroke * 0.3f
+            val haloRadius = stroke * 1.5f
+            val coreRadius = stroke * 0.3f
             drawCircle(
                 brush =
                     Brush.radialGradient(
@@ -615,82 +400,18 @@ private fun TimerRing(
                 radius = coreRadius,
                 center = headOffset,
             )
-            if (knob) {
-                // 描一圈主色边，跟内芯拉开层次
-                drawCircle(
-                    color = ringColor,
-                    radius = coreRadius,
-                    center = headOffset,
-                    style = Stroke(width = stroke * 0.22f),
-                )
-            }
         }
 
         centerContent()
     }
 }
 
-/**
- * 环心读数。
- *
- * 三种态各只放一件东西，读数、设定值、空闲图标，不叠标签。
- */
 @Composable
-private fun RingCenter(
-    timer: SleepTimerState?,
-    editing: Boolean,
-    customMinutes: Int,
-) {
-    when {
-        editing -> CustomValueReadout(minutes = customMinutes)
-
-        timer != null ->
-            Text(
-                text = formatSleepTimerRemaining(timer.remainingMs),
-                // 等宽数字：秒位每秒都在变，不定宽会让整串读数左右抖
-                style =
-                    MaterialTheme.typography.headlineLarge.copy(
-                        fontFeatureSettings = "tnum",
-                    ),
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-            )
-
-        else ->
-            Icon(
-                imageVector = Icons.Rounded.Bedtime,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.9f),
-                modifier = Modifier.size(44.dp),
-            )
-    }
-}
-
-/**
- * 自定义值读数。
- *
- */
-@Composable
-private fun CustomValueReadout(minutes: Int) {
-    val hours = minutes / 60
-    val rest = minutes % 60
-    val value =
-        if (hours > 0) {
-            String.format(LocalLocale.current.platformLocale, "%d:%02d", hours, rest)
-        } else {
-            minutes.toString()
-        }
-    val unit =
-        if (hours > 0) {
-            stringResource(R.string.settings_sleep_timer_unit_hours)
-        } else {
-            stringResource(R.string.settings_sleep_timer_unit_minutes)
-        }
-
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+private fun RingCenter(timer: SleepTimerState?) {
+    if (timer != null) {
         Text(
-            text = value,
+            text = formatSleepTimerRemaining(timer.remainingMs),
+            // 等宽数字：秒位每秒都在变，不定宽会让整串读数左右抖
             style =
                 MaterialTheme.typography.headlineLarge.copy(
                     fontFeatureSettings = "tnum",
@@ -699,11 +420,12 @@ private fun CustomValueReadout(minutes: Int) {
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
         )
-        Text(
-            text = unit,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
+    } else {
+        Icon(
+            imageVector = Icons.Rounded.Bedtime,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.9f),
+            modifier = Modifier.size(44.dp),
         )
     }
 }
@@ -828,7 +550,7 @@ private fun CustomDurationRow(
                     if (active) {
                         MaterialTheme.colorScheme.primaryContainer
                     } else {
-                        MaterialTheme.colorScheme.surfaceContainerHigh
+                        MaterialTheme.colorScheme.surfaceContainerLowest
                     },
                 ).then(
                     if (active) {
@@ -878,41 +600,6 @@ private fun CustomDurationRow(
 }
 
 /**
- * 自定义模式的提交按钮。
- */
-@Composable
-private fun StartTimerButton(
-    enabled: Boolean,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .height(52.dp)
-                .clip(Shapes.LargeCornerBasedShape)
-                .background(MaterialTheme.colorScheme.primary)
-                .clickHighlight(enabled = enabled, onClick = onClick),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-    ) {
-        Icon(
-            imageVector = Icons.Rounded.Bedtime,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onPrimary,
-            modifier = Modifier.size(18.dp),
-        )
-        Spacer(modifier = Modifier.width(Spacing.Small))
-        Text(
-            text = stringResource(R.string.settings_sleep_timer_start),
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onPrimary,
-        )
-    }
-}
-
-/**
  * 把分钟数说成人话。
  */
 @Composable
@@ -947,7 +634,7 @@ private fun SleepTimerPreset(
             if (selected) {
                 MaterialTheme.colorScheme.primary
             } else {
-                MaterialTheme.colorScheme.surfaceContainerHigh
+                MaterialTheme.colorScheme.surfaceContainerLowest
             },
         animationSpec = spring(stiffness = Spring.StiffnessMedium),
         label = "sleep_timer_preset_color",
@@ -1094,29 +781,3 @@ fun formatSleepTimerRemaining(remainingMs: Long): String {
         String.format(Locale.getDefault(), "%d:%02d", minutes, seconds)
     }
 }
-
-/**
- * 把任意分钟值吸附到最近一档。
- */
-private fun snapCustomMinutes(minutes: Float): Int {
-    val clamped = minutes.coerceIn(CUSTOM_MIN_MINUTES.toFloat(), CUSTOM_MAX_MINUTES.toFloat())
-    val steps = ((clamped - CUSTOM_MIN_MINUTES) / CUSTOM_STEP_MINUTES).roundToInt()
-    return (CUSTOM_MIN_MINUTES + steps * CUSTOM_STEP_MINUTES).coerceIn(CUSTOM_MIN_MINUTES, CUSTOM_MAX_MINUTES)
-}
-
-/**
- * 分钟值在环上占的比例。
- */
-private fun customFractionOf(minutes: Int): Float = ((minutes - CUSTOM_MIN_MINUTES) / CUSTOM_RANGE_MINUTES).coerceIn(0f, 1f)
-
-/**
- * 触点相对圆心的极角，单位度。
- */
-private fun angleAt(
-    position: Offset,
-    center: Offset,
-): Float =
-    Math
-        .toDegrees(
-            atan2((position.y - center.y).toDouble(), (position.x - center.x).toDouble()),
-        ).toFloat()

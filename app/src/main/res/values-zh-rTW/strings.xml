@@ -827,10 +827,11 @@
   <string name="settings_sleep_timer_unit_minutes">分鐘</string>
   <string name="settings_sleep_timer_unit_hours">小時</string>
   <string name="settings_sleep_timer_custom">自訂時長</string>
-  <string name="settings_sleep_timer_custom_hint">拖動圓環調整，或用 -/+ 微調</string>
   <string name="settings_sleep_timer_start">開始計時</string>
-  <string name="settings_sleep_timer_step_decrease">減少 %1$d 分鐘</string>
-  <string name="settings_sleep_timer_step_increase">增加 %1$d 分鐘</string>
+  <string name="settings_sleep_timer_restart">重新計時</string>
+  <string name="settings_sleep_timer_stop_time">預計暫停</string>
+  <string name="settings_sleep_timer_tomorrow">明天 %1$s</string>
+  <string name="settings_sleep_timer_minimum">請至少選擇 %1$d 分鐘</string>
   <string name="settings_sleep_timer_hours_minutes">%1$d 小時 %2$d 分</string>
   <string name="settings_sleep_timer_hours">%1$d 小時</string>
   <string name="settings_sleep_timer_preset_subtitle">定時結束後暫停播放</string>

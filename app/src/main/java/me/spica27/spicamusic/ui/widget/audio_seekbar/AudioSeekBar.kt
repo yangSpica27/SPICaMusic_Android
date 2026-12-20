@@ -21,7 +21,6 @@ import androidx.compose.material3.SliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,8 +39,11 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.DrawStyle
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastCoerceAtLeast
@@ -92,22 +94,18 @@ fun AudioWaveSlider(
         remember(spikePadding) { spikePadding.coerceIn(MinSpikePaddingDp, MaxSpikePaddingDp) }
     val spikeRadius =
         remember(spikeRadius) { spikeRadius.coerceIn(MinSpikeRadiusDp, MaxSpikeRadiusDp) }
-    val spikeTotalWidth =
-        remember(spikeWidth, spikePadding) {
-            derivedStateOf {
-                spikeWidth + spikePadding
-            }
-        }.value
-    var canvasSize by remember { mutableStateOf(Size(0f, 0f)) }
-    var spikes by remember { mutableFloatStateOf(0F) }
+    val spikeTotalWidth = spikeWidth + spikePadding
+    // 测量完成即可生成波形，避免首帧依赖空画布触发下一次绘制。
+    var canvasSize by remember { mutableStateOf(IntSize.Zero) }
+    val spikes = with(LocalDensity.current) { (canvasSize.width / spikeTotalWidth.toPx()).toInt() }
 
     val spikesAmplitudes =
-        remember(amplitudes, spikes, amplitudeType) {
+        remember(amplitudes, spikes, canvasSize.height, amplitudeType) {
             amplitudes.toDrawableAmplitudes(
                 amplitudeType = amplitudeType,
-                spikes = spikes.toInt(),
+                spikes = spikes,
                 minHeight = MinSpikeHeight,
-                maxHeight = canvasSize.height.coerceAtLeast(MinSpikeHeight),
+                maxHeight = canvasSize.height.toFloat().coerceAtLeast(MinSpikeHeight),
             )
         }.map { animateFloatAsState(it, spikeAnimationSpec, label = "").value }
 
@@ -157,13 +155,12 @@ fun AudioWaveSlider(
                     Modifier
                         .fillMaxWidth()
                         .fillMaxHeight()
+                        .onSizeChanged { canvasSize = it }
                         .graphicsLayer {
                             scaleY = trackScaleY.value
                             alpha = DefaultGraphicsLayerAlpha
                         },
             ) {
-                canvasSize = size
-                spikes = size.width / spikeTotalWidth.toPx()
                 spikesAmplitudes.forEachIndexed { index, amplitude ->
                     drawRoundRect(
                         brush = waveformBrush,
@@ -185,16 +182,12 @@ fun AudioWaveSlider(
                         cornerRadius = CornerRadius(spikeRadius.toPx(), spikeRadius.toPx()),
                         style = style,
                     )
-                    drawRect(
-                        brush = progressBrush,
-                        size =
-                            Size(
-                                width = progress * size.width,
-                                height = size.height,
-                            ),
-                        blendMode = BlendMode.SrcAtop,
-                    )
                 }
+                drawRect(
+                    brush = progressBrush,
+                    size = Size(progress * size.width, size.height),
+                    blendMode = BlendMode.SrcAtop,
+                )
             }
             if (thumbWidth.value > 0.dp) {
                 Box(
