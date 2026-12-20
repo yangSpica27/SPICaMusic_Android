@@ -614,7 +614,7 @@ private fun AudioQualityInfo.label(): String =
                 if (sampleRate % 1000 == 0) {
                     (sampleRate / 1000).toString()
                 } else {
-                    String.format(Locale.getDefault(), "%.1f", sampleRate / 1000f)
+                    String.format(Locale.ROOT, "%.1f", sampleRate / 1000f)
                 }
             add(stringResource(R.string.sample_rate_format, khz))
         }
@@ -1043,7 +1043,7 @@ private fun SongInfo(
                     text = text,
                     modifier = Modifier.fillMaxWidth().basicMarquee(),
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.ExtraBold,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                 )
@@ -1065,8 +1065,14 @@ private fun SongInfo(
                                 onClick = { onArtistClick?.invoke() },
                             ).padding(top = Spacing.ExtraSmall)
                             .basicMarquee(),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (onArtistClick != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.W500,
+                    color =
+                        if (onArtistClick != null) {
+                            MaterialTheme.colorScheme.onSurface.copy(.9f)
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                     maxLines = 1,
                 )
             }
