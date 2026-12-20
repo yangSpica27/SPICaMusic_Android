@@ -424,7 +424,7 @@
   <string name="settings_progress_bar_style">Progress Bar Style</string>
   <string name="progress_bar_style_dynamic_waveform">Dynamic Waveform</string>
   <string name="progress_bar_style_time_domain_waveform">Time-domain Waveform</string>
-  <string name="progress_bar_style_glow_particles">Glow particles</string>
+  <string name="progress_bar_style_material_2">Material 2</string>
   <string name="settings_theme_color_style">Theme Color Style</string>
   <string name="theme_color_style_textured">Textured</string>
   <string name="theme_color_style_flat">Flat</string>
@@ -798,7 +798,7 @@
   <string name="cover_off_desc">Tapping the cover does nothing</string>
   <string name="waveform_dynamic_desc">Bars react to the sound in real time</string>
   <string name="waveform_time_domain_desc">Shows the whole track’s waveform up front</string>
-  <string name="waveform_glow_particles_desc">A thin rail with a glowing head and a gentle particle trail</string>
+  <string name="waveform_material_2_desc">A wave that grows toward the round thumb</string>
 
   <!-- 歌单创建页面 -->
   <string name="playlist_name_error_duplicate">A playlist with this name already exists</string>

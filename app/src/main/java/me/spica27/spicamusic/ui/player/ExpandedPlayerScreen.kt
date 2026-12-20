@@ -149,7 +149,7 @@ import me.spica27.spicamusic.ui.widget.FluidMusicBackground
 import me.spica27.spicamusic.ui.widget.LottieFeedbackIcon
 import me.spica27.spicamusic.ui.widget.audio_seekbar.AudioDynamicWaveSlider
 import me.spica27.spicamusic.ui.widget.audio_seekbar.AudioWaveSlider
-import me.spica27.spicamusic.ui.widget.audio_seekbar.GlowParticleSeekBar
+import me.spica27.spicamusic.ui.widget.audio_seekbar.Material2SeekBar
 import me.spica27.spicamusic.ui.widget.clickHighlight
 import me.spica27.spicamusic.ui.widget.holographicCoverTilt
 import me.spica27.spicamusic.ui.widget.materialSharedAxisY
@@ -945,12 +945,12 @@ internal fun SeekBarSection(
                 )
             }
 
-            ProgressBarStyle.GlowParticles -> {
-                GlowParticleSeekBar(
+            ProgressBarStyle.Material2 -> {
+                Material2SeekBar(
                     progress = sliderProgress,
                     onProgressChange = onValueChange,
                     onProgressChangeFinished = onValueChangeFinished,
-                    animationsEnabled = isPlaying && animationsEnabled && !LocalReducedMotion.current,
+                    animateWave = isPlaying && animationsEnabled && !LocalReducedMotion.current,
                     modifier = sliderModifier,
                 )
             }

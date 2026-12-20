@@ -118,7 +118,8 @@ class SettingsViewModel(
             .getString(
                 SettingsUseCases.Keys.PROGRESS_BAR_STYLE,
                 ProgressBarStyle.DynamicWaveform.value,
-            ).stateIn(viewModelScope, SharingStarted.Eagerly, ProgressBarStyle.DynamicWaveform.value)
+            ).map { ProgressBarStyle.fromString(it).value }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, ProgressBarStyle.DynamicWaveform.value)
 
     fun setProgressBarStyle(value: String) {
         viewModelScope.launch {
