@@ -247,6 +247,7 @@ private class PlaybackPositionHolder {
  */
 @Composable
 fun ExpandedPlayerScreen(
+    showDynamicBackground: Boolean,
     modifier: Modifier = Modifier,
     viewModel: PlayerViewModel = LocalPlayerViewModel.current,
     onCollapse: () -> Unit,
@@ -300,8 +301,8 @@ fun ExpandedPlayerScreen(
     val songFavorite by viewModel.currentSongFavorite.collectAsStateWithLifecycle()
     val isLike = songFavorite?.takeIf { it.mediaId == mediaId }?.isFavorite
 
-    // 将连续进度转换为阈值状态，仅跨过阈值时触发重组。
-    val isFullyExpanded by remember(progressProvider) {
+    // 返回手势沿用原来的进度阈值，动态背景单独等待展开动画结束。
+    val isNearlyExpanded by remember(progressProvider) {
         derivedStateOf { progressProvider() > .99f }
     }
     val isPlayerPageRevealed by remember(progressProvider) {
@@ -327,7 +328,7 @@ fun ExpandedPlayerScreen(
     val pagerState = rememberPagerState(initialPage = initialPage, pageCount = { PAGE_COUNT })
     val amplitudeCache = remember { linkedMapOf<String, List<Int>>() }
 
-    BackHandler(isFullyExpanded && animationsEnabled) {
+    BackHandler(isNearlyExpanded && animationsEnabled) {
         when {
             playerSurface == PlayerSurface.Lyrics -> playerSurface = PlayerSurface.Player
             pagerState.currentPage != DEFAULT_PAGE -> {
@@ -396,6 +397,7 @@ fun ExpandedPlayerScreen(
             coverColor = coverColor,
             isDarkMode = MaterialTheme.colorScheme.surface.luminance() < 0.5f,
             coverUri = { currentMediaItem?.mediaMetadata?.artworkUri },
+            showDynamicBackground = showDynamicBackground,
             enabled = animationsEnabled && isAppInForeground,
         )
 

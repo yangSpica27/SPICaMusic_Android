@@ -111,6 +111,7 @@ fun HomeScreen() {
         fullScreenPlayer = { progress, dragModifier ->
             val collapse = { sheetState.animateTo(false, reducedMotion) }
             ExpandedPlayerScreen(
+                showDynamicBackground = sheetState.isFullyExpanded,
                 onCollapse = collapse,
                 progressProvider = progress,
                 initialPage = initialPlayerPage,

@@ -8,8 +8,14 @@ import android.graphics.Shader
 import android.graphics.SurfaceTexture
 import android.net.Uri
 import android.view.TextureView
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -43,6 +49,7 @@ import me.spica27.spicamusic.common.entity.DynamicSpectrumBackground
 import me.spica27.spicamusic.player.api.IFFTProcessor
 import me.spica27.spicamusic.ui.player.LocalPlayerViewModel
 import me.spica27.spicamusic.ui.settings.SettingsViewModel
+import me.spica27.spicamusic.ui.theme.LocalReducedMotion
 import me.spica27.spicamusic.utils.blurhash.BlurHashTransformationPlugin
 import org.koin.compose.viewmodel.koinViewModel
 import timber.log.Timber
@@ -61,6 +68,7 @@ import kotlin.math.sin
  * @param modifier 修饰符
  * @param coverColor 封面主色，用于色彩调整
  * @param enabled 是否启用动画
+ * @param showDynamicBackground 展开完成后才挂载 TextureView，收起时冻结最后一帧并淡出
  * @param isDarkMode 暗色模式（true）或亮色模式（false），null时自动判断
  */
 @Composable
@@ -70,31 +78,53 @@ fun FluidMusicBackground(
     isDarkMode: Boolean? = null,
     coverUri: () -> Uri? = { null },
     enabled: Boolean = true,
+    showDynamicBackground: Boolean = true,
 ) {
-    val playerViewModel = LocalPlayerViewModel.current
     val settingsViewModel: SettingsViewModel = koinViewModel()
     val modeValue by settingsViewModel.dynamicSpectrumBackground.collectAsStateWithLifecycle()
     val backgroundMode = remember(modeValue) { DynamicSpectrumBackground.fromString(modeValue) }
+    // 静态模式不参与显隐动画，避免切换到动态模式时在退出动画中提前创建 TextureView。
+    if (backgroundMode == DynamicSpectrumBackground.OFF || backgroundMode == DynamicSpectrumBackground.BlurCover) {
+        MusicBackgroundContent(modifier, backgroundMode, coverColor, isDarkMode, coverUri, enabled = false)
+        return
+    }
 
-    // 只有真正消费 FFT 数据的动态模式才收集；OFF 和纯静态的 BlurCover 不收集，
-    // 避免驱动无意义的插值计算与每帧重组
-    val enable =
-        remember(backgroundMode, enabled) {
-            backgroundMode != DynamicSpectrumBackground.OFF &&
-                backgroundMode != DynamicSpectrumBackground.BlurCover &&
-                enabled
-        }
+    val reducedMotion = LocalReducedMotion.current
+    AnimatedVisibility(
+        modifier = modifier,
+        visible = showDynamicBackground,
+        enter = fadeIn(if (reducedMotion) snap() else tween(240)),
+        exit = fadeOut(if (reducedMotion) snap() else tween(160)),
+        label = "playerBackground",
+    ) {
+        MusicBackgroundContent(
+            modifier = Modifier.fillMaxSize(),
+            backgroundMode = backgroundMode,
+            coverColor = coverColor,
+            isDarkMode = isDarkMode,
+            coverUri = coverUri,
+            enabled = showDynamicBackground && enabled,
+        )
+    }
+}
 
-    // FFT 插值计算随收集自动启停（WhileSubscribed），无需手动订阅/解绑；
-    // 动态背景关闭时不收集，插值循环不会运行
+@Composable
+private fun MusicBackgroundContent(
+    modifier: Modifier,
+    backgroundMode: DynamicSpectrumBackground,
+    coverColor: Color,
+    isDarkMode: Boolean?,
+    coverUri: () -> Uri?,
+    enabled: Boolean,
+) {
+    // 淡出时立即停止 FFT 订阅和绘制循环，保留 TextureView 的最后一帧。
     val fftSnapshot =
-        if (enable) {
-            val fftDrawData by playerViewModel.fftDrawData.collectAsStateWithLifecycle()
+        if (enabled) {
+            val fftDrawData by LocalPlayerViewModel.current.fftDrawData.collectAsStateWithLifecycle()
             fftDrawData
         } else {
             remember { FloatArray(IFFTProcessor.BAND_COUNT) }
         }
-    val surfaceColor = MaterialTheme.colorScheme.surface
     when (backgroundMode) {
         DynamicSpectrumBackground.TopGlow ->
             TopGlowBackground(

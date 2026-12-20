@@ -29,6 +29,10 @@ internal class PlayerSheetState(
         private set
     var isDragging by mutableStateOf(false)
         private set
+
+    // 拖拽和带初速度的弹簧都可能提前触及 1f，只有真正停稳后才启动动态背景。
+    var isFullyExpanded by mutableStateOf(initiallyExpanded)
+        private set
     val isVisible by derivedStateOf { progress > 0f || targetExpanded || isDragging }
 
     private var animation: Job? = null
@@ -45,8 +49,10 @@ internal class PlayerSheetState(
         val target = if (expanded) 1f else 0f
         if (reducedMotion || progress == target) {
             progress = target
+            isFullyExpanded = expanded
             return
         }
+        isFullyExpanded = false
         animation =
             scope.launch {
                 Animatable(progress).animateTo(
@@ -57,6 +63,7 @@ internal class PlayerSheetState(
                     progress = value.coerceIn(0f, 1f)
                 }
                 progress = target
+                isFullyExpanded = expanded
             }
     }
 
@@ -64,6 +71,7 @@ internal class PlayerSheetState(
         animation?.cancel()
         dragDistance = 0f
         isDragging = true
+        isFullyExpanded = false
     }
 
     fun dragBy(
@@ -91,10 +99,7 @@ internal class PlayerSheetState(
     }
 
     fun reset() {
-        animation?.cancel()
-        targetExpanded = false
-        isDragging = false
-        progress = 0f
+        animateTo(expanded = false, reducedMotion = true)
     }
 }
 
