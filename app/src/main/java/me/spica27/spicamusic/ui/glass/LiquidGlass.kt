@@ -10,11 +10,14 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.ExperimentalHazeApi
 import dev.chrisbanes.haze.HazeInput
@@ -82,27 +85,56 @@ fun Modifier.liquidGlass(
         return clip(shape).backgroundFallback(fallbackColor)
     }
 
-    if (variant == LiquidGlassVariant.Dialog && shape is RoundedCornerShape) {
+    val playButton = variant == LiquidGlassVariant.PlayButton
+    if ((playButton || variant == LiquidGlassVariant.Dialog) && shape is RoundedCornerShape) {
         val rimIntensity = glassRimHighlightIntensity()
         val baseStyle =
             GlassStyle.clear.material3(
-                containerColor = fallbackColor,
-                tint = fallbackColor.copy(alpha = if (fallbackColor.luminance() < 0.5f) 0.36f else 0.28f),
+                containerColor = if (playButton) fallbackColor.copy(alpha = 0.74f) else fallbackColor,
+                tint =
+                    if (playButton) {
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)
+                    } else {
+                        fallbackColor.copy(alpha = if (fallbackColor.luminance() < 0.5f) 0.36f else 0.28f)
+                    },
             )
         val glassStyle =
-            remember(baseStyle, shape, rimIntensity) {
+            remember(baseStyle, shape, rimIntensity, playButton) {
                 baseStyle.then {
                     shape(shape)
                     lightPosition(Alignment.TopStart)
-                    rimHighlight(intensity = rimIntensity, width = 1.dp, sides = 0f)
-                    optics { copy(blurRadius = OpticalSizeValue.Fixed(24.dp)) }
+                    if (playButton) {
+                        chromaMultiplier(1.25f)
+                        chromaticAberrationStrength(0.20f)
+                        specularIntensity(0.75f)
+                        ambientResponse(0.24f)
+                        rimHighlight(intensity = rimIntensity + 0.36f, width = 1.dp, sides = 0.4f)
+                        // 折射收在外沿，关闭锐化细节层，避免在药丸内形成第二道轮廓。
+                        optics {
+                            copy(
+                                refractionProfile = RefractionProfile.Edge(4.dp),
+                                refractionDisplacement = 4.dp,
+                                refractionDetailIntensity = 0f,
+                                blurRadius = OpticalSizeValue.Fixed(6.dp),
+                            )
+                        }
+                    } else {
+                        rimHighlight(intensity = rimIntensity, width = 1.dp, sides = 0f)
+                        optics { copy(blurRadius = OpticalSizeValue.Fixed(24.dp)) }
+                    }
                 }
             }
-        // 形状同时用于裁剪和折射边界；只处理背景，子内容保持清晰。
-        return clip(shape).hazeGlass(
+        // 在裁剪前画一层主题色柔光，滤色混合让浅色背景上的光晕自然减弱。
+        val surface =
+            if (playButton) {
+                dropShadow(shape, Shadow(8.dp, MaterialTheme.colorScheme.primary, alpha = 0.20f, blendMode = BlendMode.Screen))
+            } else {
+                this
+            }
+        return surface.clip(shape).hazeGlass(
             input = HazeInput.Sources(hazeState),
             style = glassStyle,
-            performanceMode = HazePerformanceMode.Fixed(.45f),
+            performanceMode = if (playButton) HazePerformanceMode.Balanced else HazePerformanceMode.Fixed(.45f),
             expandLayerBounds = true,
         )
     }

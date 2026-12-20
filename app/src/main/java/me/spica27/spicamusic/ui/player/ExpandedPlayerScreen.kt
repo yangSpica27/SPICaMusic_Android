@@ -132,6 +132,7 @@ import me.spica27.spicamusic.ui.adaptive.LocalWindowLayout
 import me.spica27.spicamusic.ui.basic_widget.SongRowMoreButton
 import me.spica27.spicamusic.ui.dialog.artistRouteFor
 import me.spica27.spicamusic.ui.glass.LiquidGlassVariant
+import me.spica27.spicamusic.ui.glass.LocalLiquidGlassConfig
 import me.spica27.spicamusic.ui.glass.liquidGlass
 import me.spica27.spicamusic.ui.home.player_bar.PlayerCoverTransition
 import me.spica27.spicamusic.ui.navigation.AudioEffectsRoute
@@ -801,6 +802,7 @@ private fun PlayerPage(
             modifier = Modifier.playerReveal(progressProvider, 0.55f, 0.95f),
             isPlaying = isPlaying,
             playAnimations = playAnimations,
+            hazeState = hazeState,
             playMode = playMode,
             onPlayModeChange = onPlayModeChange,
             onPlayPauseClick = onPlayPauseClick,
@@ -1092,6 +1094,7 @@ internal fun TransportControls(
     onPreviousClick: () -> Unit,
     onNextClick: () -> Unit,
     modifier: Modifier = Modifier,
+    hazeState: HazeState = rememberHazeState(),
 ) {
     val colors = MaterialTheme.colorScheme
     val motionEnabled = playAnimations && !LocalReducedMotion.current
@@ -1116,6 +1119,7 @@ internal fun TransportControls(
         PlayPauseButton(
             isPlaying = isPlaying,
             motionEnabled = motionEnabled,
+            hazeState = hazeState,
             onClick = onPlayPauseClick,
             modifier = Modifier.weight(1f, fill = false),
         )
@@ -1137,10 +1141,12 @@ internal fun TransportControls(
 private fun PlayPauseButton(
     isPlaying: Boolean,
     motionEnabled: Boolean,
+    hazeState: HazeState,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
+    val usePrimary = !isPlaying && !LocalLiquidGlassConfig.current.enabled
     val label = stringResource(if (isPlaying) R.string.pause else R.string.play)
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -1155,8 +1161,8 @@ private fun PlayPauseButton(
         shape = CircleShape,
         colors =
             IconButtonDefaults.iconButtonColors(
-                containerColor = if (isPlaying) colors.surfaceContainerHighest else colors.primary,
-                contentColor = if (isPlaying) colors.onSurface else colors.onPrimary,
+                containerColor = Color.Transparent,
+                contentColor = if (usePrimary) colors.onPrimary else colors.onSurface,
             ),
         modifier =
             modifier
@@ -1164,7 +1170,12 @@ private fun PlayPauseButton(
                 .graphicsLayer {
                     scaleX = scale
                     scaleY = scale
-                }.semantics { contentDescription = label },
+                }.liquidGlass(
+                    hazeState = hazeState,
+                    variant = LiquidGlassVariant.PlayButton,
+                    shape = CircleShape,
+                    fallbackColor = if (usePrimary) colors.primary else colors.surfaceContainerHighest,
+                ).semantics { contentDescription = label },
     ) {
         PlayPauseIcon(
             isPlaying = isPlaying,
