@@ -20,15 +20,20 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.guava.await
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import me.spica27.spicamusic.common.entity.AudioSourceFormat
 import me.spica27.spicamusic.common.entity.PlayHistory
-import me.spica27.spicamusic.dsp.SpicaDspAudioSink
 import me.spica27.spicamusic.dsp.NativeDspEngine
+import me.spica27.spicamusic.dsp.SpicaDspAudioSink
 import me.spica27.spicamusic.player.api.IFFTProcessor
 import me.spica27.spicamusic.player.api.IMusicPlayer
 import me.spica27.spicamusic.player.api.PlayMode
@@ -50,6 +55,7 @@ import timber.log.Timber
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * 音乐播放器控制类
@@ -124,6 +130,9 @@ class SpicaPlayer(
     private val _currentDuration = MutableStateFlow(0L)
     override val currentDuration: StateFlow<Long> = _currentDuration
 
+    private val _playbackPosition = MutableStateFlow(0L)
+    override val playbackPosition: StateFlow<Long> = _playbackPosition.asStateFlow()
+
     private val _currentTimelineItems = MutableStateFlow<List<MediaItem>>(emptyList())
     override val currentTimelineItems: StateFlow<List<MediaItem>> = _currentTimelineItems
 
@@ -135,6 +144,22 @@ class SpicaPlayer(
     private var playSessionAudioFormat = AudioSourceFormat()
     private var isRecordingPlay: Boolean = false
     private val playbackDurationTracker = PlaybackDurationTracker()
+
+    init {
+        // 两个播放器共用一个采样任务，和 MediaBrowser 回调在主线程串行更新进度。
+        launch(Dispatchers.Main.immediate) {
+            _playbackPosition.subscriptionCount
+                .map { it > 0 }
+                .distinctUntilChanged()
+                .collectLatest { subscribed ->
+                    if (!subscribed) return@collectLatest
+                    while (this@launch.isActive) {
+                        _playbackPosition.value = currentPosition
+                        delay(200L.milliseconds)
+                    }
+                }
+        }
+    }
 
     override val currentPosition: Long
         get() {
@@ -465,6 +490,7 @@ class SpicaPlayer(
     override fun release() {
         cancelSleepTimer()
         playbackPositionSmoother.clear()
+        _playbackPosition.value = 0L
         // 1. 移除监听器
         browserInstance?.removeListener(this)
         // 2. 释放 MediaBrowser 及其 Future（Media3 规范：releaseFuture 负责 Future 的生命周期）
@@ -553,7 +579,7 @@ class SpicaPlayer(
             val mediaId =
                 browserInstance?.currentMediaItem?.mediaId
                     ?: _currentMediaItem.value?.mediaId
-            playbackPositionSmoother.resetTo(mediaId, newPosition.positionMs)
+            resetPlaybackPosition(mediaId, newPosition.positionMs)
         }
         if (reason == Player.DISCONTINUITY_REASON_SEEK && isRecordingPlay) {
             playbackDurationTracker.splitOnSeek(
@@ -562,6 +588,11 @@ class SpicaPlayer(
                 nowMs = SystemClock.elapsedRealtime(),
             )
         }
+    }
+
+    private fun resetPlaybackPosition(mediaId: String?, positionMs: Long) {
+        playbackPositionSmoother.resetTo(mediaId, positionMs)
+        _playbackPosition.value = positionMs.coerceAtLeast(0L)
     }
 
     override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
@@ -609,14 +640,11 @@ class SpicaPlayer(
         }
 
         Timber.e("onMediaItemTransition $mediaItem $reason")
+        // 先清除上一曲的进度，再发布新媒体项。单曲循环即使 ID 不变也需要归零。
+        // 回调期间 browser.currentPosition 可能仍是上一曲的最终位置。
+        resetPlaybackPosition(mediaItem?.mediaId, 0L)
         _currentMediaItem.value = mediaItem
         _currentMediaItemIndex.value = browserInstance?.currentMediaItemIndex ?: -1
-        // 单曲循环时媒体 ID 可能不变，但进度会归零，因此也需要重新建立进度基准。
-        // 此处不读取 browser.currentPosition，因为回调期间它可能仍是上一媒体项的最终进度。
-        playbackPositionSmoother.resetTo(
-            mediaId = mediaItem?.mediaId,
-            positionMs = 0L,
-        )
         // 新队列的时长可能尚未就绪，先用当前歌曲在曲库中的时长。
         _currentDuration.value =
             mediaItem?.let { browserInstance.knownDurationMs() ?: it.mediaMetadata.durationMs } ?: 0L

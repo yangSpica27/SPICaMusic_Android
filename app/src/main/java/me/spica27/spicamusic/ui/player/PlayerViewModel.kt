@@ -9,19 +9,16 @@ import androidx.media3.common.MediaMetadata
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import me.spica27.spicamusic.App
 import me.spica27.spicamusic.common.entity.Song
@@ -119,18 +116,7 @@ class PlayerViewModel(
     /**
      * 当前播放位置 (毫秒)
      */
-    val currentPosition: StateFlow<Long> =
-        flow {
-            while (currentCoroutineContext().isActive) {
-                emit(player.currentPosition)
-                kotlinx.coroutines.delay(1000)
-            }
-        }.conflate()
-            .stateIn(
-                viewModelScope,
-                started = SharingStarted.Eagerly,
-                initialValue = 0L,
-            )
+    val currentPosition: StateFlow<Long> = player.playbackPosition
 
     val playerThemeColor: StateFlow<Color> =
         currentMediaItem

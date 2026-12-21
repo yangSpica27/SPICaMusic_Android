@@ -998,7 +998,7 @@ internal fun SeekBarSection(
                     Text(
                         text = quality,
                         style = timeStyle,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         modifier = Modifier.basicMarquee(),
                     )

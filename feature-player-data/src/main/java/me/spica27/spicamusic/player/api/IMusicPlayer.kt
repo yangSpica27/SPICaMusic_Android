@@ -62,9 +62,10 @@ interface IMusicPlayer {
      */
     val currentMediaItemIndex: StateFlow<Int>
 
-    /**
-     * 当前播放位置（毫秒）
-     */
+    /** 供进度条订阅的播放位置（毫秒），切歌和跳转时立即更新。 */
+    val playbackPosition: StateFlow<Long>
+
+    /** 实时读取播放位置（毫秒），供歌词等需要高频刷新的场景使用。 */
     val currentPosition: Long
 
     /**
