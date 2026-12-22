@@ -62,7 +62,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
@@ -93,6 +92,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
@@ -114,121 +114,178 @@ import kotlin.math.roundToInt
 
 // ==================== 常量 ====================
 
+/** 歌词排版与动效参数。时间以毫秒计，文字本身的不透明度还会受整行淡入淡出的影响。 */
 private object LyricUIConstants {
+    /** 歌词行没有可显示的正文时使用的占位文字。 */
     const val EMPTY_WORD_PLACEHOLDER = " · · · "
 
+    /** 歌词列表的水平内边距，也是拖动预览控件的末端留白（dp）。 */
     const val SEEK_PREVIEW_END_PADDING = 16
 
+    /** 歌词行退出高亮后恢复到的缩放倍数。 */
     const val INACTIVE_SCALE = 1f
 
     // 行切换动效参数
 
-    /** 位移时长随相邻行间隔在线性范围内变化。 */
+    /** 两行紧接或重叠时，滚动到下一行的最短时长。 */
     const val LINE_MOVE_MIN_DURATION_MS = 480
+    /** 切行位移的最长时长。上一行缺少结束时间时也使用此值。 */
     const val LINE_MOVE_MAX_DURATION_MS = 750
+    /** 上一行结束到下一行开始的间隔下限，低于此值时采用最短位移时长。 */
     const val LINE_GAP_MIN_MS = 200L
+    /** 行间隔上限，两端阈值之间的位移时长按间隔线性插值。 */
     const val LINE_GAP_MAX_MS = 750L
 
-    /** 当前行下方各行按距离递增延迟，最多错开四行。 */
+    /** 当前行下方第一行的位移延迟，后续各行的延迟增量逐行递减。 */
     const val LINE_STAGGER_UNIT_MS = 25f
+    /** 参与错峰计算的最大行距，超过这一行距的歌词使用相同延迟。 */
     const val LINE_STAGGER_MAX_DISTANCE = 4
 
-    /** 高亮和缩放略晚于位移开始。 */
+    /** 普通逐行歌词进入高亮后，开始放大前的等待时间。 */
     const val ACTIVE_SCALE_DELAY_MS = 150
+    /** 普通逐行歌词放大到当前行尺寸的时长。 */
     const val ACTIVE_SCALE_DURATION_MS = 500
+    /** 普通逐行歌词退出高亮后，开始缩小前的等待时间。 */
     const val INACTIVE_SCALE_DELAY_MS = 50
+    /** 普通逐行歌词恢复原始尺寸的时长。 */
     const val INACTIVE_SCALE_DURATION_MS = 350
+    /** 普通逐行歌词进入高亮后，开始提亮前的等待时间。 */
     const val ACTIVE_ALPHA_DELAY_MS = 250
+    /** 普通逐行歌词过渡到完全不透明的时长。 */
     const val ACTIVE_ALPHA_DURATION_MS = 250
+    /** 普通逐行歌词退出高亮后，开始变暗前的等待时间。 */
     const val INACTIVE_ALPHA_DELAY_MS = 250
+    /** 普通逐行歌词过渡到目标透明度的时长。 */
     const val INACTIVE_ALPHA_DURATION_MS = 350
 
+    /** 逐字行退出高亮前的停留时间。拖动预览或下一句间隔过短时跳过。 */
+    const val WORD_LINE_HOLD_MS = 90
+
+    /** 与当前行的距离每增加一行，整行不透明度减少的量。 */
     const val EMPHASIS_FACTOR = 0.18f
+    /** 远处歌词行的不透明度下限，保证仍能辨认上下文。 */
     const val MIN_EMPHASIS = 0.35f
+    /** 行模糊半径的基准值（dp），实际半径按整行不透明度的下降幅度计算。 */
     const val MAX_BLUR_RADIUS = 6f
 
+    /** 手动滚动停止后，保留时间预览和跳转按钮的时长。 */
     const val SEEK_OVERLAY_HIDE_DELAY = 450L
 
+    /** 自动滚动时，目标行顶部距可见区域顶部的距离占可见高度的比例。 */
     const val SCROLL_VIEWPORT_OFFSET_RATIO = 0.28f
 
-    // 逐字扫描的已唱与未唱透明度
+    // 逐字扫描使用两端的不透明度，蒙版在已唱和未唱之间连续过渡。
 
-    /** 主句已唱不透明，未唱透明度为 0.21。 */
+    /** 主句已唱部分的不透明度。 */
     const val WORD_SUNG_ALPHA = 1f
+    /** 主句未唱部分的不透明度，也是逐字行退出高亮后的蒙版目标值。 */
     const val WORD_UNSUNG_ALPHA = 0.21f
 
-    /** 逐字翻译和音译的已唱、未唱透明度。 */
+    /** 逐字翻译已唱部分的不透明度。 */
     const val WORD_TRANSLATION_SUNG_ALPHA = 0.92f
+    /** 逐字翻译未唱部分的不透明度。 */
     const val WORD_TRANSLATION_UNSUNG_ALPHA = 0.52f
+    /** 逐字音译已唱部分的不透明度。 */
     const val WORD_TRANSLITERATION_SUNG_ALPHA = 0.91f
+    /** 逐字音译未唱部分的不透明度。 */
     const val WORD_TRANSLITERATION_UNSUNG_ALPHA = 0.50f
 
-    /** 伴唱透明度较低，作为背景声部显示。 */
+    /** 伴唱正文已唱部分的不透明度，低于主句以区分声部。 */
     const val ACCOMPANIMENT_SUNG_ALPHA = 0.35f
+    /** 伴唱正文未唱部分的不透明度。 */
     const val ACCOMPANIMENT_UNSUNG_ALPHA = 0.18f
+    /** 伴唱翻译和音译的已唱不透明度，也用于没有逐字时间的伴唱辅助文字。 */
     const val ACCOMPANIMENT_SECONDARY_SUNG_ALPHA = 0.30f
+    /** 伴唱翻译和音译未唱部分的不透明度。 */
     const val ACCOMPANIMENT_SECONDARY_UNSUNG_ALPHA = 0.16f
 
-    /** 无逐字时间轴的翻译和音译透明度。 */
+    /** 逐字行中没有独立时间轴的翻译文本不透明度。 */
     const val TRANSLATION_TEXT_ALPHA = 0.72f
+    /** 逐字行中没有独立时间轴的音译文本不透明度。 */
     const val TRANSLITERATION_TEXT_ALPHA = 0.7f
+    /** 普通逐行歌词处于高亮时的译文不透明度。 */
     const val ACTIVE_TRANSLATION_ALPHA = 0.85f
+    /** 普通逐行歌词未高亮时的译文不透明度。 */
     const val INACTIVE_TRANSLATION_ALPHA = 0.8f
+    /** 正文上方注音小字的不透明度。 */
     const val RUBY_TEXT_ALPHA = 0.68f
 
-    /** 已唱词整体上抬的距离，当前词按进度渐进上移。 */
+    /** 唱完后保留的垂直位移（dp），负值表示向上抬升。 */
     const val WORD_LIFT_DP = -1.5f
 
+    /** 长音外发光达到峰值时的不透明度。 */
     const val WORD_GLOW_ALPHA = 0.3f
+    /** 长音外发光的最大模糊半径（像素）。 */
     const val WORD_GLOW_BLUR_RADIUS = 16f
 
-    /** 长音词发光和放大时，蒙版上下额外覆盖的像素。 */
+    /** 长音词放大时，蒙版在首行上方和末行下方额外覆盖的距离（像素）。 */
     const val MASK_ROW_OVERFLOW_PX = 16f
 
+    /** 触发长音特效所需的最短整词时长。 */
     const val SLOW_WORD_MIN_DURATION_MS = 1_000L
+    /** 平均每个字符的演唱时长还须超过此阈值，避免快速唱出的长单词触发特效。 */
     const val SLOW_WORD_CHAR_DURATION_THRESHOLD_MS = 200f
-    const val SLOW_WORD_ANIMATION_DURATION_RATIO = 0.8f
+    /** 单个字符动画占整词时长的比例，剩余时间用于错开各字符的起点。 */
+    const val SLOW_WORD_ANIMATION_DURATION_RATIO = 0.88f
+    /** 长音字符相对原始尺寸的最大放大增量。 */
     const val SLOW_WORD_MAX_SCALE_INCREASE = 0.1f
+    /** 字符向上越过基线的最大距离占浮动距离基准值的比例。 */
     const val SLOW_WORD_MAX_DIP = 0.5f
+    /** 长音字符相对正文的浮动距离基准值（像素），独立于整词抬升。 */
     const val SLOW_WORD_MAX_FLOAT_OFFSET_PX = 4f
+
+    /** 在伴唱开始前和结束后各延长的可见时间，为进出场动画留出余量。 */
     const val ACCOMPANIMENT_VISIBILITY_PADDING_MS = 600L
+    /** 伴唱淡入淡出、缩放、滑动和展开收起共用的单次过渡时长。 */
     const val ACCOMPANIMENT_ANIMATION_DURATION_MS = 480
 
     /** 底部新歌词的初始下移距离。 */
     val BOTTOM_FLY_IN_OFFSET = 32.dp
 
+    /** 在可见区域上下各多保留的布局高度，减少切行时歌词突然出现或消失。 */
     val KEEP_ALIVE_ZONE = 100.dp
 }
 
 // ==================== 行切换时序 ====================
 
-/** 行透明度曲线。 */
+/** 普通逐行歌词淡入和淡出共用的缓动曲线。 */
 private val LyricLineAlphaEasing = CubicBezierEasing(0.39f, 0.575f, 0.565f, 1f)
 
+/** 普通逐行歌词进入高亮时的放大动画，沿用切行位移的缓动曲线。 */
 private val ActiveScaleSpec =
     tween<Float>(
         durationMillis = LyricUIConstants.ACTIVE_SCALE_DURATION_MS,
         delayMillis = LyricUIConstants.ACTIVE_SCALE_DELAY_MS,
         easing = LyricLineMoveEasing,
     )
+/** 普通逐行歌词退出高亮时的缩小动画。 */
 private val InactiveScaleSpec =
     tween<Float>(
         durationMillis = LyricUIConstants.INACTIVE_SCALE_DURATION_MS,
         delayMillis = LyricUIConstants.INACTIVE_SCALE_DELAY_MS,
         easing = LyricLineMoveEasing,
     )
+/** 普通逐行歌词进入高亮时的淡入动画。 */
 private val ActiveAlphaSpec =
     tween<Float>(
         durationMillis = LyricUIConstants.ACTIVE_ALPHA_DURATION_MS,
         delayMillis = LyricUIConstants.ACTIVE_ALPHA_DELAY_MS,
         easing = LyricLineAlphaEasing,
     )
+/** 普通逐行歌词退出高亮时的淡出动画。 */
 private val InactiveAlphaSpec =
     tween<Float>(
         durationMillis = LyricUIConstants.INACTIVE_ALPHA_DURATION_MS,
         delayMillis = LyricUIConstants.INACTIVE_ALPHA_DELAY_MS,
         easing = LyricLineAlphaEasing,
     )
+
+/** 逐字行进入高亮时，缩放、已唱区域亮度、整行透明度和模糊同步过渡。 */
+private val WordLineEnterSpec = tween<Float>(durationMillis = 450)
+/** 正常切行时短暂保留末字的完整高亮，再同步淡出。 */
+private val WordLineExitSpec = tween<Float>(durationMillis = 400, delayMillis = LyricUIConstants.WORD_LINE_HOLD_MS)
+/** 快速切行或拖动预览时跳过停留，淡出时长保持不变。 */
+private val WordLineFastExitSpec = tween<Float>(durationMillis = 400)
 
 /** 计算当前行下方指定距离的位移延迟。 */
 private fun lineStaggerDelayMillis(distanceBelow: Int): Int {
@@ -463,6 +520,8 @@ fun LyricsUI(
     }
 
     val style = rememberLyricsUIStyle(displayMode)
+    val maxBlurPx = with(LocalDensity.current) { LyricUIConstants.MAX_BLUR_RADIUS.dp.toPx() }
+    val blurEffects = remember(maxBlurPx) { LineBlurEffects(maxBlurPx) }
     val lazyListState = rememberLazyListState()
     var isAutoScrolling by remember { mutableStateOf(false) }
     val isManualScrolling by remember {
@@ -611,21 +670,6 @@ fun LyricsUI(
                             (!showSeekOverlay && index in activeLineIndices)
                     val distanceFromActive = if (isActive) 0 else calculateDistance(index, highlightedIndex)
                     val emphasis = calculateEmphasis(distanceFromActive)
-                    // 动画值仅在图层绘制阶段读取，避免动画期间重组可见行。
-                    val scaleState =
-                        animateFloatAsState(
-                            targetValue = if (distanceFromActive == 0) style.activeScale else LyricUIConstants.INACTIVE_SCALE,
-                            label = "lyricScale",
-                            animationSpec = if (distanceFromActive == 0) ActiveScaleSpec else InactiveScaleSpec,
-                        )
-                    val alphaState =
-                        animateFloatAsState(
-                            targetValue = emphasis,
-                            label = "lyricAlpha",
-                            animationSpec = if (distanceFromActive == 0) ActiveAlphaSpec else InactiveAlphaSpec,
-                        )
-                    val blurRadius = ((1f - emphasis) * LyricUIConstants.MAX_BLUR_RADIUS).dp
-
                     val staggerDelayMillis =
                         if (playingIndex in lyricLines.indices && index > playingIndex) {
                             lineStaggerDelayMillis(index - playingIndex)
@@ -655,13 +699,25 @@ fun LyricsUI(
                         if (voiceIds.size > 1) voiceAccent(lineVoiceIndex, colorScheme) else null
                     val alignEnd = lineVoiceIndex?.let(::voiceAlignEnd) == true
                     when (line) {
-                        is LyricItem.NormalLyric ->
+                        is LyricItem.NormalLyric -> {
+                            val scaleState =
+                                animateFloatAsState(
+                                    targetValue = if (isActive) style.activeScale else LyricUIConstants.INACTIVE_SCALE,
+                                    label = "lyricScale",
+                                    animationSpec = if (isActive) ActiveScaleSpec else InactiveScaleSpec,
+                                )
+                            val alphaState =
+                                animateFloatAsState(
+                                    targetValue = emphasis,
+                                    label = "lyricAlpha",
+                                    animationSpec = if (isActive) ActiveAlphaSpec else InactiveAlphaSpec,
+                                )
                             LyricLine(
                                 lyric = line,
                                 isActive = isActive,
                                 alphaProvider = { alphaState.value },
                                 scaleProvider = { scaleState.value },
-                                blurRadius = blurRadius,
+                                blurRadius = ((1f - emphasis) * LyricUIConstants.MAX_BLUR_RADIUS).dp,
                                 style = style,
                                 voiceAccent = lineAccent,
                                 alignEnd = alignEnd,
@@ -671,15 +727,34 @@ fun LyricsUI(
                                 displayOptions = displayOptions,
                                 modifier = placementModifier,
                             )
-
-                        is LyricItem.WordsLyric ->
+                        }
+                        is LyricItem.WordsLyric -> {
+                            val nextStart = lyricLines.getOrNull(index + 1)?.time
+                            val spec =
+                                when {
+                                    isActive -> WordLineEnterSpec
+                                    showSeekOverlay ||
+                                        (nextStart != null && nextStart - line.endTime < LyricUIConstants.WORD_LINE_HOLD_MS) -> WordLineFastExitSpec
+                                    else -> WordLineExitSpec
+                                }
+                            val activeProgress =
+                                animateFloatAsState(
+                                    targetValue = if (isActive) 1f else 0f,
+                                    animationSpec = spec,
+                                    label = "lyricSungLit",
+                                )
+                            val alphaState =
+                                animateFloatAsState(
+                                    targetValue = emphasis,
+                                    animationSpec = spec,
+                                    label = "lyricEmphasis",
+                                )
                             WordsLyricLine(
                                 lyric = line,
                                 currentTimeState = currentTimeState,
-                                isActive = isActive,
-                                alphaProvider = { alphaState.value },
-                                scaleProvider = { scaleState.value },
-                                blurRadius = blurRadius,
+                                litFractionState = activeProgress,
+                                alphaState = alphaState,
+                                blurEffects = blurEffects,
                                 style = style,
                                 textMeasurer = textMeasurer,
                                 agents = lineAgents,
@@ -692,6 +767,7 @@ fun LyricsUI(
                                 displayOptions = displayOptions,
                                 modifier = placementModifier,
                             )
+                        }
                     }
                 }
                 item {
@@ -909,16 +985,7 @@ private fun LyricLine(
 
 // ==================== 逐字歌词 ====================
 
-/** 计算单词播放进度，必要时将终点限制到下一词起点。 */
-private fun wordProgress(
-    word: LyricItem.WordsLyric.WordWithTiming,
-    time: Long,
-    endOverride: Long = word.endTime,
-): Float {
-    val duration = (endOverride - word.startTime).coerceAtLeast(1L)
-    return ((time - word.startTime).toFloat() / duration).coerceIn(0f, 1f)
-}
-
+/** 用整词时长超出字符时长阈值总和的秒数计算长音强度，缩放和浮动分别限制峰值。 */
 private fun slowWordAnimationIntensity(word: LyricItem.WordsLyric.WordWithTiming): Float {
     val characterCount = word.content.length
     val duration = word.endTime - word.startTime
@@ -945,6 +1012,7 @@ private fun slowWordDipAmplitude(word: LyricItem.WordsLyric.WordWithTiming): Flo
     (LyricUIConstants.SLOW_WORD_MAX_DIP * slowWordAnimationIntensity(word))
         .coerceIn(0f, LyricUIConstants.SLOW_WORD_MAX_DIP)
 
+/** 将整词进度换算为单个字符的进度。多字符依次启动，单字符的动画居中播放。 */
 private fun slowWordCharacterAnimationProgress(
     word: LyricItem.WordsLyric.WordWithTiming,
     wordProgress: Float,
@@ -967,9 +1035,7 @@ private fun slowWordCharacterScale(
 ): Float {
     if (amplitude <= 0f) return 1f
 
-    // 膨胀曲线为经过三个基准点的抛物线。
-    val swell = 4f * amplitude * animationProgress * (1f - animationProgress)
-    return 1f + swell
+    return 1f + amplitude * lyricPulse(animationProgress)
 }
 
 private fun slowWordCharacterFloatOffset(
@@ -977,13 +1043,14 @@ private fun slowWordCharacterFloatOffset(
     dipAmplitude: Float,
 ): Float {
     if (dipAmplitude <= 0f) return 0f
-
-    // 下沉曲线按反向时间计算，经过三个基准点。
-    val reversedProgress = 1f - animationProgress
-    val dipAndRise =
-        (2f + 4f * dipAmplitude) * reversedProgress * reversedProgress -
-            (1f + 4f * dipAmplitude) * reversedProgress
-    return LyricUIConstants.SLOW_WORD_MAX_FLOAT_OFFSET_PX * dipAndRise
+    // 从原来的下沉起点平滑抬升，越过基线后再平稳回落。
+    val offset =
+        if (animationProgress < 0.6f) {
+            lerp(1f, -dipAmplitude, smoothStep(animationProgress / 0.6f))
+        } else {
+            lerp(-dipAmplitude, 0f, smoothStep((animationProgress - 0.6f) / 0.4f))
+        }
+    return LyricUIConstants.SLOW_WORD_MAX_FLOAT_OFFSET_PX * offset
 }
 
 /** 判断去除空白和标点后各字符所属的书写系统。 */
@@ -991,6 +1058,7 @@ private fun String.significantScripts(): List<Character.UnicodeScript> =
     filterNot { it.isWhitespace() || it.isLyricPunctuation() }
         .map { Character.UnicodeScript.of(it.code) }
 
+/** 汉字和平假名、片假名，与下方单独判断的韩文一起使用整词动画。 */
 private val CjkScripts =
     setOf(
         Character.UnicodeScript.HAN,
@@ -1026,56 +1094,6 @@ private fun Char.isLyricPunctuation(): Boolean =
 // ==================== 逐字扫描蒙版 ====================
 // 词文本保持静态，由行图层在内容绘制后叠加横向渐变蒙版表示播放进度。
 
-/** 记录逐字文本块当前词下标和词内进度。 */
-@JvmInline
-private value class SweepPosition(
-    val packed: Long,
-) {
-    val wordIndex: Int get() = (packed shr 32).toInt()
-    val progress: Float get() = Float.fromBits(packed.toInt())
-
-    /** 返回指定词的播放比例：已唱为 1，未唱为 0。 */
-    fun progressOf(index: Int): Float =
-        when {
-            index < wordIndex -> 1f
-            index == wordIndex -> progress
-            else -> 0f
-        }
-
-    companion object {
-        fun of(
-            wordIndex: Int,
-            progress: Float,
-        ): SweepPosition =
-            SweepPosition(
-                (wordIndex.toLong() shl 32) or (progress.toRawBits().toLong() and 0xFFFF_FFFFL),
-            )
-
-        val Before = of(-1, 0f)
-    }
-}
-
-/** 计算按开始时间排序的词列表在指定时刻的扫描位置。 */
-private fun List<LyricItem.WordsLyric.WordWithTiming>.sweepAt(time: Long): SweepPosition {
-    var low = 0
-    var high = lastIndex
-    var index = -1
-    while (low <= high) {
-        val mid = (low + high) ushr 1
-        if (this[mid].startTime <= time) {
-            index = mid
-            low = mid + 1
-        } else {
-            high = mid - 1
-        }
-    }
-    if (index < 0) return SweepPosition.Before
-    val word = this[index]
-    // 终点限制到下一词起点，避免时间重叠时收尾跳变。
-    val endOverride = if (index < lastIndex) minOf(word.endTime, this[index + 1].startTime) else word.endTime
-    return SweepPosition.of(index, wordProgress(word, time, endOverride))
-}
-
 /** 登记蒙版宿主中的文本块和长音发光项。 */
 private class SweepMaskRegistry(
     val litFraction: State<Float>,
@@ -1102,127 +1120,113 @@ private fun Modifier.sweepMaskHost(
             drawSlowWordGlows(registry)
         }
 
-/** 判断两个词是否属于同一视觉行。 */
-private fun Rect.isOnSameRowAs(next: Rect): Boolean = next.top < top + height / 2f
-
+/**
+ * 一段逐字正文、译文或音译对应一个蒙版块。词的位置在排版时登记，绘制时换算到宿主坐标。
+ * 同一布局内播放进度只改变渐变中心，无需逐帧重新分行。
+ */
 private class MaskBlock(
     val sweep: State<SweepPosition>,
-    /** 未唱部分相对已唱部分的透明度比例。 */
     val dimAlpha: Float,
-    /** 首行和末行额外覆盖的像素。 */
-    val rowOverflow: Float,
-    wordCount: Int,
+    private val rowOverflow: Float,
+    private val words: List<LyricItem.WordsLyric.WordWithTiming>,
+    private val lift: Float,
 ) {
-    val wordCoordinates = arrayOfNulls<LayoutCoordinates>(wordCount)
+    private val coordinates = arrayOfNulls<LayoutCoordinates>(words.size)
+    private var cachedRuns: List<LyricSweepRun>? = null
+    private var cachedWidth = 0f
+    private var cachedFeather = 0f
+    private var cachedRtl = false
+    private var brush: Brush? = null
+    private var brushColor = Color.Unspecified
+    private var brushForward = true
 
-    fun rectOf(
-        hostCoordinates: LayoutCoordinates,
+    fun place(
         index: Int,
-    ): Rect? {
-        val coordinates = wordCoordinates[index]?.takeIf { it.isAttached } ?: return null
-        return hostCoordinates.localBoundingBoxOf(coordinates, clipBounds = false)
+        position: LayoutCoordinates,
+    ) {
+        coordinates[index] = position
+        invalidateLayout()
+    }
+
+    fun invalidateLayout() {
+        cachedRuns = null
+    }
+
+    fun runs(
+        host: LayoutCoordinates,
+        width: Float,
+        feather: Float,
+        rtl: Boolean,
+    ): List<LyricSweepRun> {
+        // 切换全屏和紧凑模式会改变羽化宽度，同时影响画笔和首尾词的扫描范围。
+        if (cachedFeather != feather) {
+            cachedFeather = feather
+            brush = null
+            invalidateLayout()
+        }
+        if (cachedWidth == width && cachedRtl == rtl) cachedRuns?.let { return it }
+        cachedWidth = width
+        cachedRtl = rtl
+        cachedRuns = null
+        val boxes =
+            List(words.size) { index ->
+                val word = coordinates[index]?.takeIf { it.isAttached } ?: return emptyList()
+                host.localBoundingBoxOf(word, clipBounds = false)
+            }
+        return lyricSweepRuns(words, boxes, width, feather, lift, rowOverflow, rtl).also { cachedRuns = it }
+    }
+
+    // 渐变保持在原点，逐帧移动画布。颜色、方向或羽化宽度变化时才重建画笔。
+    fun gradient(
+        lit: Color,
+        dim: Color,
+        forward: Boolean,
+        feather: Float,
+    ): Brush {
+        if (brushForward == forward && brushColor == lit) brush?.let { return it }
+        brushForward = forward
+        brushColor = lit
+        return Brush
+            .horizontalGradient(
+                colors = if (forward) listOf(lit, dim) else listOf(dim, lit),
+                endX = feather,
+            ).also { brush = it }
     }
 }
 
-/** 在宿主图层内按视觉行绘制逐字扫描蒙版。 */
+/** 按视觉行连续扫描。一次渐变同时覆盖当前词和邻词。 */
 private fun DrawScope.drawSweepMasks(
     registry: SweepMaskRegistry,
     feather: Float,
 ) {
-    val hostCoordinates = registry.hostCoordinates?.takeIf { it.isAttached } ?: return
-    val width = size.width
+    val host = registry.hostCoordinates?.takeIf { it.isAttached } ?: return
     val litFraction = registry.litFraction.value
     for (block in registry.blocks) {
         val sweep = block.sweep.value
-        val dimColor = Color.Black.copy(alpha = block.dimAlpha)
-        // 已唱侧在未唱透明度和不透明之间插值。
-        val litAlpha = block.dimAlpha + (1f - block.dimAlpha) * litFraction
-        val litColor = Color.Black.copy(alpha = litAlpha)
-        val wordCount = block.wordCoordinates.size
-        var rowStart = 0
-        while (rowStart < wordCount) {
-            val firstRect = block.rectOf(hostCoordinates, rowStart)
-            if (firstRect == null) {
-                rowStart++
-                continue
-            }
-            var rowBottom = firstRect.bottom
-            var lastRect = firstRect
-            var rowEnd = rowStart + 1
-            while (rowEnd < wordCount) {
-                val rect = block.rectOf(hostCoordinates, rowEnd) ?: break
-                if (!firstRect.isOnSameRowAs(rect)) break
-                if (rect.bottom > rowBottom) rowBottom = rect.bottom
-                lastRect = rect
-                rowEnd++
-            }
-            val top = if (rowStart == 0) firstRect.top - block.rowOverflow else firstRect.top
-            val bottom = if (rowEnd == wordCount) rowBottom + block.rowOverflow else rowBottom
-            val rowHeight = bottom - top
-            val rowTopLeft = Offset(0f, top)
-            val rowSize = Size(width, rowHeight)
+        val dim = Color.Black.copy(alpha = block.dimAlpha)
+        val lit = Color.Black.copy(alpha = lerp(block.dimAlpha, 1f, litFraction))
+        for (run in block.runs(host, size.width, feather, layoutDirection == LayoutDirection.Rtl)) {
+            val bounds = run.bounds
             when {
-                sweep.wordIndex < rowStart ->
-                    drawRect(dimColor, rowTopLeft, rowSize, blendMode = BlendMode.DstIn)
+                sweep.wordIndex < run.first || lit == dim ->
+                    drawRect(dim, bounds.topLeft, bounds.size, blendMode = BlendMode.DstIn)
 
-                // 扫描位置越过整行后，整行显示为已唱状态。
-                sweep.wordIndex >= rowEnd ->
-                    if (litAlpha < 1f) drawRect(litColor, rowTopLeft, rowSize, blendMode = BlendMode.DstIn)
+                sweep.wordIndex > run.last || (sweep.wordIndex == run.last && sweep.progress >= 1f) ->
+                    if (lit.alpha < 1f) drawRect(lit, bounds.topLeft, bounds.size, blendMode = BlendMode.DstIn)
 
                 else -> {
-                    val word = block.rectOf(hostCoordinates, sweep.wordIndex) ?: firstRect
-                    // 根据词序和阅读方向确定扫描方向。
-                    val leftToRight = lastRect.left >= firstRect.left
-                    val progress = sweep.progress
-                    val wordWidth = word.right - word.left
-                    // 分别绘制已唱词、当前词渐变和未唱词，三段互不重叠。
-                    if (leftToRight) {
-                        if (word.left > 0f) {
-                            drawRect(litColor, Offset(0f, top), Size(word.left, rowHeight), blendMode = BlendMode.DstIn)
-                        }
-                        val front = word.left + (wordWidth + feather) * progress
+                    val startX = run.centerAt(sweep) - feather / 2
+                    val brush = block.gradient(lit, dim, run.leftToRight, feather)
+                    translate(left = startX) {
                         drawRect(
-                            brush =
-                                Brush.horizontalGradient(
-                                    colors = listOf(litColor, dimColor),
-                                    startX = front - feather,
-                                    endX = front,
-                                ),
-                            topLeft = Offset(word.left, top),
-                            size = Size(wordWidth, rowHeight),
+                            brush = brush,
+                            topLeft = Offset(bounds.left - startX, bounds.top),
+                            size = bounds.size,
                             blendMode = BlendMode.DstIn,
                         )
-                        if (word.right < width) {
-                            drawRect(dimColor, Offset(word.right, top), Size(width - word.right, rowHeight), blendMode = BlendMode.DstIn)
-                        }
-                    } else {
-                        if (word.right < width) {
-                            drawRect(
-                                litColor,
-                                Offset(word.right, top),
-                                Size(width - word.right, rowHeight),
-                                blendMode = BlendMode.DstIn,
-                            )
-                        }
-                        val front = word.right - (wordWidth + feather) * progress
-                        drawRect(
-                            brush =
-                                Brush.horizontalGradient(
-                                    colors = listOf(dimColor, litColor),
-                                    startX = front,
-                                    endX = front + feather,
-                                ),
-                            topLeft = Offset(word.left, top),
-                            size = Size(wordWidth, rowHeight),
-                            blendMode = BlendMode.DstIn,
-                        )
-                        if (word.left > 0f) {
-                            drawRect(dimColor, Offset(0f, top), Size(word.left, rowHeight), blendMode = BlendMode.DstIn)
-                        }
                     }
                 }
             }
-            rowStart = rowEnd
         }
     }
 }
@@ -1251,15 +1255,27 @@ private fun wordBoundingBox(
     return rect
 }
 
+/** 所有逐字行共享 1/4 像素间隔的模糊效果，避免在图层更新时反复构造。 */
+private class LineBlurEffects(
+    private val maxRadius: Float,
+) {
+    private val effects = arrayOfNulls<RenderEffect>((maxRadius * 4).roundToInt() + 1)
+
+    fun forAlpha(alpha: Float): RenderEffect? {
+        val step = ((1f - alpha.coerceIn(0f, 1f)) * maxRadius * 4).roundToInt()
+        if (step == 0) return null
+        return effects[step] ?: BlurEffect(step / 4f, step / 4f, TileMode.Decal).also { effects[step] = it }
+    }
+}
+
 /** 展示支持单词级进度的逐字歌词行。 */
 @Composable
 private fun WordsLyricLine(
     lyric: LyricItem.WordsLyric,
     currentTimeState: State<Long>,
-    isActive: Boolean,
-    alphaProvider: () -> Float,
-    scaleProvider: () -> Float,
-    blurRadius: Dp,
+    litFractionState: State<Float>,
+    alphaState: State<Float>,
+    blurEffects: LineBlurEffects,
     style: LyricsUIStyle,
     textMeasurer: TextMeasurer,
     agents: List<LyricItem.Agent>,
@@ -1294,16 +1310,8 @@ private fun WordsLyricLine(
                 .partition { it.startTime < lyric.startTime }
         }
 
-    // 已唱侧随当前行进入和退出渐变。
-    val litFractionState =
-        animateFloatAsState(
-            targetValue = if (isActive) 1f else 0f,
-            label = "lyricSungLit",
-            animationSpec = if (isActive) ActiveAlphaSpec else InactiveAlphaSpec,
-        )
     // 整行在同一个离屏图层中完成透明度、缩放、模糊和扫描。
     val maskRegistry = remember(litFractionState) { SweepMaskRegistry(litFractionState) }
-    val blurEffect = rememberLineBlurEffect(blurRadius)
     val sweepFeatherPx = with(LocalDensity.current) { style.sweepFeather.toPx() }
     Column(
         horizontalAlignment = horizontalAlignment,
@@ -1311,8 +1319,8 @@ private fun WordsLyricLine(
             modifier
                 .fillMaxWidth()
                 .graphicsLayer {
-                    this.alpha = alphaProvider()
-                    val scale = scaleProvider()
+                    alpha = alphaState.value
+                    val scale = lerp(LyricUIConstants.INACTIVE_SCALE, style.activeScale, litFractionState.value)
                     scaleX = scale
                     scaleY = scale
                     // 绕对齐边缩放，保持对齐边位置不变。
@@ -1321,7 +1329,7 @@ private fun WordsLyricLine(
                             alignEnd = alignEnd,
                             paddingFraction = if (size.width > 0f) style.horizontalPadding.toPx() / size.width else 0f,
                         )
-                    renderEffect = blurEffect
+                    renderEffect = blurEffects.forAlpha(alpha)
                     // 扫描蒙版只作用于本行离屏缓冲，避免穿透背景。
                     compositingStrategy = CompositingStrategy.Offscreen
                 }.sweepMaskHost(maskRegistry, sweepFeatherPx)
@@ -1891,11 +1899,12 @@ private fun ProgressiveWordsText(
         return
     }
 
-    // 仅此状态逐帧读取时间；未开始或已唱完时值保持不变。
+    // 扫描与抬升均读取同一播放时钟，暂停和跳转时无需追赶动画。
     val sweepState =
         remember(words, currentTimeState) {
             derivedStateOf { words.sweepAt(currentTimeState.value) }
         }
+    val wordLiftPx = with(LocalDensity.current) { LyricUIConstants.WORD_LIFT_DP.dp.toPx() }
     val drawColor = color.copy(alpha = sungAlpha)
     val wordStyle = remember(textStyle, drawColor) { textStyle.copy(color = drawColor) }
     val dimAlpha = if (sungAlpha > 0f) (unsungAlpha / sungAlpha).coerceIn(0f, 1f) else 0f
@@ -1908,12 +1917,13 @@ private fun ProgressiveWordsText(
         }
     val hasSlowWord = slowWordLayouts.any { it != null }
     val maskBlock =
-        remember(sweepState, dimAlpha, hasSlowWord, words.size) {
+        remember(sweepState, dimAlpha, hasSlowWord, wordLiftPx) {
             MaskBlock(
                 sweep = sweepState,
                 dimAlpha = dimAlpha,
                 rowOverflow = if (hasSlowWord) LyricUIConstants.MASK_ROW_OVERFLOW_PX else 0f,
-                wordCount = words.size,
+                words = words,
+                lift = -wordLiftPx,
             )
         }
     DisposableEffect(maskRegistry, maskBlock) {
@@ -1921,7 +1931,6 @@ private fun ProgressiveWordsText(
         onDispose { maskRegistry.blocks.remove(maskBlock) }
     }
     val density = LocalDensity.current
-    val wordLiftPx = with(density) { LyricUIConstants.WORD_LIFT_DP.dp.toPx() }
     val wordGap =
         remember(textStyle, textMeasurer, density) {
             with(density) {
@@ -1934,7 +1943,7 @@ private fun ProgressiveWordsText(
         }
 
     FlowRow(
-        modifier = modifier,
+        modifier = modifier.onPlaced { maskBlock.invalidateLayout() },
         horizontalArrangement = if (alignEnd) Arrangement.End else Arrangement.Start,
     ) {
         // 计算当前词与下一个词之间的空白和空拍。
@@ -1958,16 +1967,18 @@ private fun ProgressiveWordsText(
             // 间隔放在远离对齐边的一侧，避免换行后出现隐形留白。
             val leadingGap = if (alignEnd && index > 0) gapAfter(index - 1) else 0.dp
             val trailingGap = if (!alignEnd && index < words.lastIndex) gapAfter(index) else 0.dp
+            val liftProgress =
+                remember(words, currentTimeState, index) {
+                    val lift = WordLift(words, index)
+                    derivedStateOf { lift.progressAt(currentTimeState.value) }
+                }
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier =
                     Modifier
-                        .graphicsLayer {
-                            // 已唱词保持上抬，当前词随进度上移。
-                            translationY = sweepState.value.progressOf(index) * wordLiftPx
-                        }.padding(start = leadingGap, end = trailingGap)
-                        // 在内间距之后登记坐标，让扫描只覆盖字形。
-                        .onPlaced { maskBlock.wordCoordinates[index] = it },
+                        .padding(start = leadingGap, end = trailingGap)
+                        .onPlaced { maskBlock.place(index, it) }
+                        .graphicsLayer { translationY = liftProgress.value * wordLiftPx },
             ) {
                 if (rubyText.isNotBlank()) {
                     Text(
@@ -2131,7 +2142,7 @@ private fun DrawScope.drawSlowWordGlows(registry: SweepMaskRegistry) {
     for (glow in registry.glows) {
         val coordinates = glow.coordinates?.takeIf { it.isAttached } ?: continue
         val progress = glow.sweep.value.progressOf(glow.index)
-        val swell = 4f * progress * (1f - progress)
+        val swell = lyricPulse(progress)
         if (swell <= 0f) continue
         val glowColor = glow.color.copy(alpha = LyricUIConstants.WORD_GLOW_ALPHA * swell)
         val shadow =
