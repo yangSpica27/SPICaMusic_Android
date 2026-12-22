@@ -394,12 +394,13 @@ private data class LyricsUIStyle(
 private fun rememberLyricsUIStyle(displayMode: LyricsDisplayMode): LyricsUIStyle {
     val typography = MaterialTheme.typography
     return remember(typography, displayMode) {
+        val mainFontWeight = FontWeight.W900
         when (displayMode) {
             LyricsDisplayMode.Fullscreen ->
                 LyricsUIStyle(
-                    mainTextStyle = typography.headlineMedium,
+                    mainTextStyle = typography.headlineMedium.copy(fontWeight = mainFontWeight),
                     translationTextStyle = typography.titleMedium,
-                    wordsTextStyle = typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
+                    wordsTextStyle = typography.headlineSmall.copy(fontWeight = mainFontWeight),
                     wordsTranslationTextStyle = typography.bodySmall,
                     phoneticTextStyle = typography.bodySmall,
                     rubyTextStyle = typography.labelSmall.copy(fontSize = 10.sp),
@@ -413,9 +414,9 @@ private fun rememberLyricsUIStyle(displayMode: LyricsDisplayMode): LyricsUIStyle
 
             LyricsDisplayMode.Compact ->
                 LyricsUIStyle(
-                    mainTextStyle = typography.titleLarge,
+                    mainTextStyle = typography.titleLarge.copy(fontWeight = mainFontWeight),
                     translationTextStyle = typography.bodyMedium,
-                    wordsTextStyle = typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+                    wordsTextStyle = typography.titleLarge.copy(fontWeight = mainFontWeight),
                     wordsTranslationTextStyle = typography.bodySmall,
                     phoneticTextStyle = typography.labelSmall,
                     rubyTextStyle = typography.labelSmall.copy(fontSize = 8.sp),
@@ -768,7 +769,6 @@ private fun PlainLyricsList(
             Text(
                 text = content,
                 style = style.mainTextStyle,
-                fontWeight = FontWeight.Medium,
                 color = textColor,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
@@ -868,7 +868,6 @@ private fun LyricLine(
         Text(
             text = lyric.content.ifBlank { LyricUIConstants.EMPTY_WORD_PLACEHOLDER },
             style = style.mainTextStyle,
-            fontWeight = FontWeight.Medium,
             color = if (isActive) activeTextColor else inactiveTextColor,
             textAlign = textAlign,
             overflow = TextOverflow.Ellipsis,

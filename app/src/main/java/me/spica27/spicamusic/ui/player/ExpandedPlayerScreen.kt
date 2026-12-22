@@ -1041,7 +1041,7 @@ private fun SongInfo(
                     text = text,
                     modifier = Modifier.fillMaxWidth().basicMarquee(),
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.ExtraBold,
+                    fontWeight = FontWeight.W900,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                 )
