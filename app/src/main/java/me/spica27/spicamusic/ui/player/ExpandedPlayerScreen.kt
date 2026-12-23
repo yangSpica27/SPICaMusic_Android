@@ -6,19 +6,17 @@ import android.os.FileUtils
 import android.text.TextUtils
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.EaseOutCubic
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
@@ -29,27 +27,24 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.rounded.Favorite
@@ -76,6 +71,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -89,7 +85,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
@@ -102,6 +97,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -122,7 +118,6 @@ import kotlinx.coroutines.withContext
 import me.spica27.spicamusic.App
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.artwork.artwork
-import me.spica27.spicamusic.common.entity.DynamicCoverType
 import me.spica27.spicamusic.common.entity.ProgressBarStyle
 import me.spica27.spicamusic.core.preferences.PreferencesManager
 import me.spica27.spicamusic.feature.library.domain.ArtistUseCases
@@ -136,13 +131,14 @@ import me.spica27.spicamusic.ui.glass.liquidGlass
 import me.spica27.spicamusic.ui.home.player_bar.PlayerCoverTransition
 import me.spica27.spicamusic.ui.navigation.AudioEffectsRoute
 import me.spica27.spicamusic.ui.navigation.LocalBackStack
+import me.spica27.spicamusic.ui.navigation.LyricsSourceRoute
 import me.spica27.spicamusic.ui.navigation.Route
 import me.spica27.spicamusic.ui.navigation.SleepTimerRoute
 import me.spica27.spicamusic.ui.navigation.SongMenuRoute
 import me.spica27.spicamusic.ui.player.pages.CurrPlaylistPage
+import me.spica27.spicamusic.ui.theme.EaseInOutCubic
 import me.spica27.spicamusic.ui.theme.EaseOutEmphasized
 import me.spica27.spicamusic.ui.theme.LocalReducedMotion
-import me.spica27.spicamusic.ui.theme.Shapes
 import me.spica27.spicamusic.ui.theme.Spacing
 import me.spica27.spicamusic.ui.widget.AudioCover
 import me.spica27.spicamusic.ui.widget.FluidMusicBackground
@@ -158,9 +154,9 @@ import me.spica27.spicamusic.ui.widget.materialSharedAxisYOut
 import me.spica27.spicamusic.ui.widget.rememberLottieFeedback
 import me.spica27.spicamusic.ui.widget.rememberSlideDistance
 import me.spica27.spicamusic.ui.widget.rememberSpringOverscroll
-import me.spica27.spicamusic.utils.Nav3Transitions
 import me.spica27.spicamusic.utils.rememberDominantColorFromUri
 import org.koin.compose.koinInject
+import org.koin.compose.viewmodel.koinActivityViewModel
 import timber.log.Timber
 import java.io.File
 import java.util.Locale
@@ -173,64 +169,7 @@ import kotlin.math.abs
 private const val PAGE_COUNT = 2
 const val DEFAULT_PAGE = 0
 const val QUEUE_PAGE = 1
-private const val PLAYER_SURFACE_ENTER_DURATION_MILLIS = 240
-private const val PLAYER_SURFACE_EXIT_DURATION_MILLIS = 160
 private val EmptyFftDrawData = FloatArray(0)
-
-private enum class PlayerSurface {
-    Player,
-    Lyrics,
-}
-
-private fun playerSurfaceTransform(reducedMotion: Boolean): ContentTransform =
-    if (reducedMotion) {
-        fadeIn(
-            tween(
-                durationMillis = PLAYER_SURFACE_EXIT_DURATION_MILLIS,
-                easing = EaseOutEmphasized,
-            ),
-        ) togetherWith
-            fadeOut(
-                tween(
-                    durationMillis = PLAYER_SURFACE_EXIT_DURATION_MILLIS,
-                    easing = EaseOutEmphasized,
-                ),
-            )
-    } else {
-        (
-            fadeIn(
-                tween(
-                    durationMillis = PLAYER_SURFACE_ENTER_DURATION_MILLIS,
-                    delayMillis = 40,
-                    easing = EaseOutEmphasized,
-                ),
-            ) +
-                scaleIn(
-                    animationSpec =
-                        tween(
-                            durationMillis = PLAYER_SURFACE_ENTER_DURATION_MILLIS,
-                            easing = EaseOutEmphasized,
-                        ),
-                    initialScale = 0.985f,
-                )
-        ) togetherWith
-            (
-                fadeOut(
-                    tween(
-                        durationMillis = PLAYER_SURFACE_EXIT_DURATION_MILLIS,
-                        easing = EaseOutEmphasized,
-                    ),
-                ) +
-                    scaleOut(
-                        animationSpec =
-                            tween(
-                                durationMillis = PLAYER_SURFACE_ENTER_DURATION_MILLIS,
-                                easing = EaseOutEmphasized,
-                            ),
-                        targetScale = 0.96f,
-                    )
-            )
-    }
 
 /** 保存动态波形的最后一帧，场景被覆盖时停掉订阅但不让底层 UI 闪为空。 */
 private class FftDrawDataHolder {
@@ -264,7 +203,14 @@ internal fun ExpandedPlayerScreen(
     dragHandle: @Composable () -> Unit = {},
 ) {
     val backStack = LocalBackStack.current
-    var playerSurface by remember { mutableStateOf(PlayerSurface.Player) }
+    var lyricsExpanded by remember { mutableStateOf(false) }
+    val lyricsProgress =
+        animateFloatAsState(
+            targetValue = if (lyricsExpanded) 1f else 0f,
+            animationSpec = if (LocalReducedMotion.current || !animationsEnabled) snap() else tween(420, easing = EaseInOutCubic),
+            label = "lyricsProgress",
+        )
+    val playerReady by remember(lyricsProgress) { derivedStateOf { !lyricsExpanded && lyricsProgress.value == 0f } }
     val isPlaying by viewModel.isPlaying.collectAsStateWithLifecycle()
     val sleepTimer by viewModel.sleepTimer.collectAsStateWithLifecycle()
     val playMode by viewModel.playMode.collectAsStateWithLifecycle()
@@ -333,7 +279,7 @@ internal fun ExpandedPlayerScreen(
 
     val coverVisible by remember(pagerState) {
         derivedStateOf {
-            playerSurface == PlayerSurface.Player &&
+            playerReady &&
                 pagerState.currentPage == DEFAULT_PAGE &&
                 !pagerState.isScrollInProgress &&
                 pagerState.currentPageOffsetFraction == 0f
@@ -344,9 +290,19 @@ internal fun ExpandedPlayerScreen(
         onDispose { coverTransition.available = false }
     }
 
+    val closeLyrics = {
+        // 系统返回可能中断拖动，不将尚未松手的预览位置提交到播放器。
+        if (isSeekingState) {
+            isSeekingState = false
+            seekValueState.floatValue = positionHolder.realPosition
+            positionHolder.seekPosition = positionHolder.realPosition
+        }
+        lyricsExpanded = false
+    }
+
     BackHandler(isNearlyExpanded && animationsEnabled) {
         when {
-            playerSurface == PlayerSurface.Lyrics -> playerSurface = PlayerSurface.Player
+            lyricsExpanded -> closeLyrics()
             pagerState.currentPage != DEFAULT_PAGE -> {
                 coroutineScope.launch {
                     pagerState.animateScrollToPage(
@@ -356,10 +312,7 @@ internal fun ExpandedPlayerScreen(
                 }
             }
 
-            else -> {
-                playerSurface = PlayerSurface.Player
-                onCollapse.invoke()
-            }
+            else -> onCollapse()
         }
     }
 
@@ -383,17 +336,7 @@ internal fun ExpandedPlayerScreen(
             fallbackColor = MaterialTheme.colorScheme.primary,
         )
     val hazeState = rememberHazeState()
-    val lyricsScrimAlpha =
-        animateFloatAsState(
-            targetValue = if (playerSurface == PlayerSurface.Lyrics) 1f else 0f,
-            animationSpec =
-                tween(
-                    durationMillis = PLAYER_SURFACE_ENTER_DURATION_MILLIS,
-                    easing = EaseOutEmphasized,
-                ),
-            label = "lyricsScrimAlpha",
-        )
-    val lyricsScrimColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0.14f)
+    val lyricsScrimColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.28f)
 
     Box(
         modifier =
@@ -417,163 +360,124 @@ internal fun ExpandedPlayerScreen(
             enabled = animationsEnabled && isAppInForeground,
         )
 
-        // 歌词模式只压暗同一份动态背景，不创建第二个背景实例。
+        // 歌词模式在共享的动态背景上叠加主题底色，浅色和深色下都保持正文对比度。
         Box(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .graphicsLayer { alpha = lyricsScrimAlpha.value }
+                    .graphicsLayer { alpha = lyricsProgress.value }
                     .background(lyricsScrimColor),
         )
 
-        // 播放器与全屏歌词是同一播放器容器中的两种前景模式，而非两个导航目的地。
-        AnimatedContent(
-            targetState = playerSurface,
+        VerticalPager(
             modifier = Modifier.fillMaxSize(),
-            transitionSpec = {
-                Nav3Transitions.zoom()
-            },
-            contentKey = { it },
-            label = "playerSurface",
-        ) { surface ->
-            when (surface) {
-                PlayerSurface.Player -> {
-                    VerticalPager(
-                        modifier = Modifier.fillMaxSize(),
-                        state = pagerState,
-                        key = { page -> page },
-                        overscrollEffect = rememberSpringOverscroll(Orientation.Vertical),
-                        flingBehavior =
-                            PagerDefaults.flingBehavior(
-                                state = pagerState,
-                                snapPositionalThreshold = .2f,
-                            ),
-                    ) { page ->
-                        if (page == DEFAULT_PAGE) {
-                            Column(
-                                modifier =
-                                    Modifier
-                                        .fillMaxSize()
-                                        .statusBarsPadding(),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                dragHandle()
-                                PlayerPage(
-                                    coverTransition = coverTransition,
-                                    isNearlyExpanded = isNearlyExpanded,
-                                    fftDrawData = viewModel.fftDrawData,
-                                    hazeState = hazeState,
-                                    isSeekingState = isSeekingState,
-                                    currentMediaItem = currentMediaItem,
-                                    audioQualityInfo = audioQualityInfo,
-                                    realPositionProvider = {
-                                        if (animationsEnabled) {
-                                            positionState.value.toFloat()
-                                        } else {
-                                            positionHolder.realPosition
-                                        }
-                                    },
-                                    seekPositionProvider = {
-                                        if (animationsEnabled) {
-                                            seekValueState.floatValue
-                                        } else {
-                                            positionHolder.seekPosition
-                                        }
-                                    },
-                                    duration = duration,
-                                    isPlaying = isPlaying,
-                                    isLike = isLike,
-                                    playMode = playMode,
-                                    onValueChange = {
-                                        isSeekingState = true
-                                        seekValueState.floatValue = it * duration
-                                        positionHolder.seekPosition = seekValueState.floatValue
-                                    },
-                                    onValueChangeFinished = {
-                                        viewModel.seekTo(seekValueState.floatValue.toLong())
-                                        isSeekingState = false
-                                    },
-                                    onPlayPauseClick = { viewModel.togglePlayPause() },
-                                    onPreviousClick = { viewModel.skipToPrevious() },
-                                    onNextClick = { viewModel.skipToNext() },
-                                    onPlayModeChange = viewModel::setPlayMode,
-                                    onFavoriteClick = { mediaId?.let(viewModel::toggleSongFavorite) },
-                                    onNavigate = { route -> backStack.add(route) },
-                                    onCollapse = onCollapse,
-                                    onLyricsClick = { playerSurface = PlayerSurface.Lyrics },
-                                    timerActive = sleepTimer != null,
-                                    onPlaylistClick = {
-                                        coroutineScope.launch {
-                                            pagerState.animateScrollToPage(
-                                                QUEUE_PAGE,
-                                                animationSpec =
-                                                    tween(
-                                                        durationMillis = 320,
-                                                        easing = EaseOutEmphasized,
-                                                    ),
-                                            )
-                                        }
-                                    },
-                                    progressProvider = progressProvider,
-                                    isAppInForeground = isAppInForeground,
-                                    animationsEnabled = animationsEnabled,
-                                    amplitudeCache = amplitudeCache,
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                        } else {
-                            CurrPlaylistPage(
-                                onNavigateBack = {
-                                    coroutineScope.launch {
-                                        pagerState.animateScrollToPage(
-                                            DEFAULT_PAGE,
-                                            animationSpec =
-                                                tween(
-                                                    durationMillis = 300,
-                                                    easing = EaseOutCubic,
-                                                ),
-                                        )
-                                    }
-                                },
-                                navigationIcon = Icons.Rounded.KeyboardArrowDown,
-                                navigationContentDescription = stringResource(R.string.back_to_player),
-                                chromeColor = MaterialTheme.colorScheme.surface,
-                                contentWindowInsets =
-                                    WindowInsets.systemBars.only(
-                                        WindowInsetsSides.Vertical,
-                                    ),
-                                modifier = Modifier.fillMaxSize(),
-                                hazeState = hazeState,
-                                allowStartOverscroll = !pagerState.canScrollBackward,
-                            )
-                        }
-                    }
-                }
-
-                PlayerSurface.Lyrics -> {
-                    FullscreenLyricsSurface(
-                        title =
-                            currentMediaItem
-                                ?.mediaMetadata
-                                ?.title
-                                ?.toString()
-                                ?: stringResource(R.string.unknown_song),
-                        artist =
-                            currentMediaItem
-                                ?.mediaMetadata
-                                ?.artist
-                                ?.toString()
-                                ?: stringResource(R.string.unknown_artist),
-                        artwork = currentMediaItem?.mediaMetadata?.artwork(),
+            state = pagerState,
+            userScrollEnabled = playerReady,
+            key = { page -> page },
+            overscrollEffect = rememberSpringOverscroll(Orientation.Vertical),
+            flingBehavior =
+                PagerDefaults.flingBehavior(
+                    state = pagerState,
+                    snapPositionalThreshold = .2f,
+                ),
+        ) { page ->
+            if (page == DEFAULT_PAGE) {
+                Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
+                    PlayerPage(
+                        coverTransition = coverTransition,
+                        isNearlyExpanded = isNearlyExpanded,
+                        fftDrawData = viewModel.fftDrawData,
                         hazeState = hazeState,
+                        isSeekingState = isSeekingState,
+                        currentMediaItem = currentMediaItem,
+                        audioQualityInfo = audioQualityInfo,
+                        realPositionProvider = {
+                            if (animationsEnabled) {
+                                positionState.value.toFloat()
+                            } else {
+                                positionHolder.realPosition
+                            }
+                        },
+                        seekPositionProvider = {
+                            if (animationsEnabled) {
+                                seekValueState.floatValue
+                            } else {
+                                positionHolder.seekPosition
+                            }
+                        },
+                        duration = duration,
                         isPlaying = isPlaying,
-                        onBack = { playerSurface = PlayerSurface.Player },
+                        isLike = isLike,
+                        playMode = playMode,
+                        onValueChange = {
+                            if (playerReady || (lyricsExpanded && lyricsProgress.value == 1f)) {
+                                isSeekingState = true
+                                seekValueState.floatValue = it.coerceIn(0f, 1f) * duration
+                                positionHolder.seekPosition = seekValueState.floatValue
+                            }
+                        },
+                        onValueChangeFinished = {
+                            if (isSeekingState) {
+                                viewModel.seekTo(seekValueState.floatValue.toLong().coerceIn(0L, duration.coerceAtLeast(0L)))
+                                isSeekingState = false
+                            }
+                        },
                         onPlayPauseClick = { viewModel.togglePlayPause() },
                         onPreviousClick = { viewModel.skipToPrevious() },
                         onNextClick = { viewModel.skipToNext() },
-                        modifier = Modifier.fillMaxSize(),
+                        onPlayModeChange = viewModel::setPlayMode,
+                        onFavoriteClick = { mediaId?.let(viewModel::toggleSongFavorite) },
+                        onNavigate = { route -> backStack.add(route) },
+                        onCollapse = onCollapse,
+                        lyricsProgress = lyricsProgress,
+                        lyricsExpanded = lyricsExpanded,
+                        dragHandle = dragHandle,
+                        onLyricsClick = { if (coverVisible && !isSeekingState) lyricsExpanded = true },
+                        onLyricsBack = closeLyrics,
+                        timerActive = sleepTimer != null,
+                        onPlaylistClick = {
+                            coroutineScope.launch {
+                                pagerState.animateScrollToPage(
+                                    QUEUE_PAGE,
+                                    animationSpec =
+                                        tween(
+                                            durationMillis = 320,
+                                            easing = EaseOutEmphasized,
+                                        ),
+                                )
+                            }
+                        },
+                        progressProvider = progressProvider,
+                        isAppInForeground = isAppInForeground,
+                        animationsEnabled = animationsEnabled,
+                        amplitudeCache = amplitudeCache,
                     )
                 }
+            } else {
+                CurrPlaylistPage(
+                    onNavigateBack = {
+                        coroutineScope.launch {
+                            pagerState.animateScrollToPage(
+                                DEFAULT_PAGE,
+                                animationSpec =
+                                    tween(
+                                        durationMillis = 300,
+                                        easing = EaseOutCubic,
+                                    ),
+                            )
+                        }
+                    },
+                    navigationIcon = Icons.Rounded.KeyboardArrowDown,
+                    navigationContentDescription = stringResource(R.string.back_to_player),
+                    chromeColor = MaterialTheme.colorScheme.surface,
+                    contentWindowInsets =
+                        WindowInsets.systemBars.only(
+                            WindowInsetsSides.Vertical,
+                        ),
+                    modifier = Modifier.fillMaxSize(),
+                    hazeState = hazeState,
+                    allowStartOverscroll = !pagerState.canScrollBackward,
+                )
             }
         }
     }
@@ -647,7 +551,11 @@ private fun PlayerPage(
     onFavoriteClick: () -> Unit,
     onNavigate: (Route) -> Unit,
     onCollapse: () -> Unit,
+    lyricsProgress: State<Float>,
+    lyricsExpanded: Boolean,
+    dragHandle: @Composable () -> Unit,
     onLyricsClick: () -> Unit,
+    onLyricsBack: () -> Unit,
     onPlaylistClick: () -> Unit,
     timerActive: Boolean,
     progressProvider: () -> Float,
@@ -657,15 +565,7 @@ private fun PlayerPage(
     modifier: Modifier = Modifier,
     isSeekingState: Boolean = false,
 ) {
-    // 读取动态封面设置
     val preferencesManager: PreferencesManager = koinInject()
-    val dynamicCoverTypeValue by preferencesManager
-        .getString(PreferencesManager.Keys.DYNAMIC_COVER_TYPE, DynamicCoverType.ShiningStars.value)
-        .collectAsStateWithLifecycle(initialValue = DynamicCoverType.ShiningStars.value)
-    val dynamicCoverType =
-        remember(dynamicCoverTypeValue) {
-            DynamicCoverType.fromString(dynamicCoverTypeValue)
-        }
     val progressBarStyleValue by preferencesManager
         .getString(
             PreferencesManager.Keys.PROGRESS_BAR_STYLE,
@@ -697,7 +597,7 @@ private fun PlayerPage(
         onDispose { coverTransition.player.bounds = null }
     }
     val playAnimations = animationsEnabled && isAppInForeground
-    val coverEffectsEnabled = isNearlyExpanded && playAnimations && !LocalReducedMotion.current
+    val coverEffectsEnabled = isNearlyExpanded && playAnimations && !lyricsExpanded && !LocalReducedMotion.current
     val metadata = currentMediaItem?.mediaMetadata
     val artist = metadata?.artist?.toString()?.takeIf { it.isNotBlank() }
     val title = metadata?.title?.toString() ?: stringResource(R.string.unknown_song)
@@ -716,11 +616,19 @@ private fun PlayerPage(
     }
 
     val window = LocalWindowLayout.current
-    val compact = window.height < 700.dp
-    PlayerPageLayout(
-        modifier = modifier.navigationBarsPadding(),
+    val lyricsModel: LyricsViewModel = koinActivityViewModel()
+    val lyricsState by lyricsModel.uiState.collectAsStateWithLifecycle()
+    val chooseLyrics = {
+        lyricsModel.openPanel()
+        onNavigate(LyricsSourceRoute)
+    }
+    PlayerMotionLayout(
+        modifier = modifier,
+        progress = lyricsProgress,
         twoColumns = window.twoColumnPlayer && !window.tableTopPlayer && window.width >= 480.dp,
-        compact = compact,
+        compact = window.height < 700.dp,
+        hasDuration = duration > 0L,
+        dragHandle = dragHandle,
         cover = {
             Box(
                 modifier =
@@ -730,8 +638,10 @@ private fun PlayerPage(
                             enabled = coverEffectsEnabled,
                             highlightColor = Color.White,
                             spectralColor = MaterialTheme.colorScheme.tertiary,
-                        ).clip(Shapes.LargeCornerBasedShape)
-                        .then(coverTransition.cover(coverTransition.player)),
+                        ).graphicsLayer {
+                            shape = RoundedCornerShape(lerp(16.dp, 12.dp, lyricsProgress.value))
+                            clip = true
+                        }.then(coverTransition.cover(coverTransition.player)),
             ) {
                 AnimatedContent(
                     currentMediaItem,
@@ -748,9 +658,9 @@ private fun PlayerPage(
                             Modifier
                                 .fillMaxSize()
                                 .clickHighlight(
-                                    onClickLabel = stringResource(R.string.tab_lrc),
+                                    onClickLabel = stringResource(if (lyricsExpanded) R.string.back_to_player else R.string.tab_lrc),
                                     role = Role.Button,
-                                    onClick = onLyricsClick,
+                                    onClick = if (lyricsExpanded) onLyricsBack else onLyricsClick,
                                 ),
                     )
                 }
@@ -766,109 +676,95 @@ private fun PlayerPage(
                     } else {
                         null
                     },
-                mediaId = mediaId,
-                isLike = isLike,
-                playAnimations = playAnimations,
-                onFavoriteClick = onFavoriteClick,
-                onMoreClick = { openDetails { id -> songUseCases.getSongByMediaStoreId(id)?.let(::SongMenuRoute) } },
                 modifier = Modifier.playerReveal(progressProvider, 0.35f, 0.75f),
             )
+        },
+        actions = {
+            Row(Modifier.playerReveal(progressProvider, 0.35f, 0.75f)) {
+                FavoriteButton(
+                    mediaId = mediaId,
+                    isLike = isLike,
+                    playAnimations = playAnimations,
+                    onClick = onFavoriteClick,
+                )
+                CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+                    SongRowMoreButton(
+                        onClick = { openDetails { id -> songUseCases.getSongByMediaStoreId(id)?.let(::SongMenuRoute) } },
+                        enabled = mediaStoreId != null,
+                    )
+                }
+            }
+        },
+        preview = {
             MiniLyric(
+                uiState = lyricsState,
+                positionProvider = lyricsModel::getCurrentPositionMs,
                 onClick = onLyricsClick,
                 modifier = Modifier.fillMaxWidth().playerReveal(progressProvider, 0.45f, 0.80f),
             )
         },
-    ) {
-        Spacer(Modifier.height(if (compact) Spacing.ExtraSmall else Spacing.Medium))
-        SeekBarSection(
-            seekPositionProvider = seekPositionProvider,
-            realPositionProvider = realPositionProvider,
-            duration = duration,
-            amplitudes = ampState,
-            progressBarStyle = progressBarStyle,
-            fftDrawData = fftDrawData,
-            quality = audioQualityInfo.label(),
-            sliderHeight = if (compact) 56.dp else 80.dp,
-            isPlaying = isPlaying,
-            animationsEnabled = playAnimations,
-            isSeekingState = isSeekingState,
-            onValueChange = onValueChange,
-            onValueChangeFinished = onValueChangeFinished,
-            modifier = Modifier.playerReveal(progressProvider, 0.50f, 0.85f),
-        )
-        Spacer(Modifier.height(if (compact) Spacing.Small else Spacing.Large))
-        TransportControls(
-            modifier = Modifier.playerReveal(progressProvider, 0.55f, 0.95f),
-            isPlaying = isPlaying,
-            playAnimations = playAnimations,
-            playMode = playMode,
-            onPlayModeChange = onPlayModeChange,
-            onPlayPauseClick = onPlayPauseClick,
-            onPreviousClick = onPreviousClick,
-            onNextClick = onNextClick,
-        )
-        Spacer(Modifier.height(if (compact) Spacing.Medium else Spacing.ExtraLarge))
-        PlayerBottomBar(
-            modifier = Modifier.playerReveal(progressProvider, 0.60f, 1f),
-            hazeState = hazeState,
-            timerActive = timerActive,
-            onCollapse = onCollapse,
-            onSleepTimerClick = { onNavigate(SleepTimerRoute) },
-            onLyricsClick = onLyricsClick,
-            onPlaylistClick = onPlaylistClick,
-            onAudioEffectsClick = { onNavigate(AudioEffectsRoute) },
-        )
-    }
-}
-
-/** 窄屏保留底部控制区，封面占剩余空间。宽屏将两者并排放置。 */
-@Composable
-internal fun PlayerPageLayout(
-    twoColumns: Boolean,
-    compact: Boolean,
-    cover: @Composable () -> Unit,
-    songInfo: @Composable () -> Unit,
-    modifier: Modifier = Modifier,
-    controls: @Composable () -> Unit,
-) {
-    val content =
-        modifier
-            .widthIn(max = if (twoColumns) 1080.dp else 560.dp)
-            .fillMaxSize()
-            .padding(horizontal = Spacing.Large)
-            .padding(bottom = if (compact) Spacing.Small else Spacing.Large)
-    if (twoColumns) {
-        Row(
-            modifier = content,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.ExtraLarge),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { cover() }
-                if (compact) {
-                    Spacer(Modifier.height(Spacing.Medium))
-                    songInfo()
-                }
-            }
-            Column(
-                modifier = Modifier.widthIn(min = 264.dp).fillMaxWidth(.5f).verticalScroll(rememberScrollState()),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                if (!compact) songInfo()
-                controls()
-            }
-        }
-    } else {
-        Column(modifier = content, horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentAlignment = Alignment.Center,
-            ) { cover() }
-            Spacer(Modifier.height(if (compact) Spacing.Medium else Spacing.ExtraLarge))
-            songInfo()
-            controls()
-        }
-    }
+        seek = { lyricsMode, sliderHeight ->
+            SeekBarSection(
+                seekPositionProvider = seekPositionProvider,
+                realPositionProvider = realPositionProvider,
+                duration = duration,
+                amplitudes = ampState,
+                progressBarStyle = progressBarStyle,
+                fftDrawData = fftDrawData,
+                quality = audioQualityInfo.label(),
+                sliderHeight = sliderHeight,
+                lyricsMode = lyricsMode,
+                isPlaying = isPlaying,
+                animationsEnabled = playAnimations,
+                isSeekingState = isSeekingState,
+                onValueChange = onValueChange,
+                onValueChangeFinished = onValueChangeFinished,
+                modifier = Modifier.playerReveal(progressProvider, 0.50f, 0.85f),
+            )
+        },
+        transport = {
+            TransportControls(
+                modifier = Modifier.playerReveal(progressProvider, 0.55f, 0.95f),
+                isPlaying = isPlaying,
+                playAnimations = playAnimations,
+                playMode = playMode,
+                onPlayModeChange = onPlayModeChange,
+                onPlayPauseClick = onPlayPauseClick,
+                onPreviousClick = onPreviousClick,
+                onNextClick = onNextClick,
+            )
+        },
+        bottomBar = {
+            PlayerBottomBar(
+                modifier = Modifier.playerReveal(progressProvider, 0.60f, 1f),
+                hazeState = hazeState,
+                timerActive = timerActive,
+                onCollapse = onCollapse,
+                onSleepTimerClick = { onNavigate(SleepTimerRoute) },
+                onLyricsClick = onLyricsClick,
+                onPlaylistClick = onPlaylistClick,
+                onAudioEffectsClick = { onNavigate(AudioEffectsRoute) },
+            )
+        },
+        lyricsHeader = {
+            LyricsHeader(
+                state = lyricsState,
+                hazeState = hazeState,
+                onBack = onLyricsBack,
+                onOffsetChange = lyricsModel::updateOffset,
+                onChooseLyrics = chooseLyrics,
+            )
+        },
+        lyrics = {
+            LyricsPanel(
+                state = lyricsState,
+                positionProvider = lyricsModel::getCurrentPositionMs,
+                onSeek = lyricsModel::seekTo,
+                onChooseLyrics = chooseLyrics,
+                modifier = Modifier.fillMaxSize(),
+            )
+        },
+    )
 }
 
 private fun Modifier.playerReveal(
@@ -900,8 +796,21 @@ internal fun SeekBarSection(
     onValueChange: (Float) -> Unit,
     onValueChangeFinished: () -> Unit,
     modifier: Modifier = Modifier,
+    lyricsMode: Boolean = false,
 ) {
     val seekPosition = seekPositionProvider()
+    if (lyricsMode) {
+        LyricsProgressBar(
+            position = seekPosition,
+            duration = duration,
+            isSeeking = isSeekingState,
+            animateWave = isPlaying && animationsEnabled,
+            onValueChange = onValueChange,
+            onValueChangeFinished = onValueChangeFinished,
+            modifier = modifier,
+        )
+        return
+    }
     val realPosition = realPositionProvider()
     // FFT 插值计算随下方 collectAsStateWithLifecycle 收集自动启停，无需手动订阅/解绑
     val useDynamicWaveform =
@@ -1019,70 +928,51 @@ internal fun SeekBarSection(
 private fun SongInfo(
     title: String,
     artist: String,
-    mediaId: String?,
-    isLike: Boolean?,
-    playAnimations: Boolean,
     onArtistClick: (() -> Unit)?,
-    onFavoriteClick: () -> Unit,
-    onMoreClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f).padding(end = Spacing.Small)) {
-            AnimatedContent(
-                title,
-                transitionSpec = { materialSharedAxisYIn(true) togetherWith materialSharedAxisYOut(true) },
-                label = "playerTitle",
-            ) { text ->
-                Text(
-                    text = text,
-                    modifier = Modifier.fillMaxWidth().basicMarquee(),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.W900,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                )
-            }
-            AnimatedContent(
-                artist,
-                transitionSpec = { materialSharedAxisYIn(true) togetherWith materialSharedAxisYOut(true) },
-                label = "playerArtist",
-            ) { text ->
-                Text(
-                    text = text,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .clickHighlight(
-                                enabled = onArtistClick != null,
-                                onClickLabel = stringResource(R.string.view_artist),
-                                role = Role.Button,
-                                onClick = { onArtistClick?.invoke() },
-                            ).padding(top = Spacing.ExtraSmall)
-                            .basicMarquee(),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.W500,
-                    color =
-                        if (onArtistClick != null) {
-                            MaterialTheme.colorScheme.onSurface.copy(.9f)
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    maxLines = 1,
-                )
-            }
+    Column(modifier.fillMaxWidth()) {
+        AnimatedContent(
+            title,
+            transitionSpec = { materialSharedAxisYIn(true) togetherWith materialSharedAxisYOut(true) },
+            label = "playerTitle",
+        ) { text ->
+            Text(
+                text = text,
+                modifier = Modifier.fillMaxWidth().basicMarquee(),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.W900,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+            )
         }
-        FavoriteButton(
-            mediaId = mediaId,
-            isLike = isLike,
-            playAnimations = playAnimations,
-            onClick = onFavoriteClick,
-        )
-        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-            SongRowMoreButton(onClick = onMoreClick, enabled = mediaId?.toLongOrNull() != null)
+        AnimatedContent(
+            artist,
+            transitionSpec = { materialSharedAxisYIn(true) togetherWith materialSharedAxisYOut(true) },
+            label = "playerArtist",
+        ) { text ->
+            Text(
+                text = text,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .clickHighlight(
+                            enabled = onArtistClick != null,
+                            onClickLabel = stringResource(R.string.view_artist),
+                            role = Role.Button,
+                            onClick = { onArtistClick?.invoke() },
+                        ).padding(top = Spacing.ExtraSmall)
+                        .basicMarquee(),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.W500,
+                color =
+                    if (onArtistClick != null) {
+                        MaterialTheme.colorScheme.onSurface.copy(.9f)
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                maxLines = 1,
+            )
         }
     }
 }

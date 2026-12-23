@@ -26,7 +26,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.common.entity.LyricItem
@@ -36,7 +35,6 @@ import me.spica27.spicamusic.ui.theme.Shapes
 import me.spica27.spicamusic.ui.theme.Spacing
 import me.spica27.spicamusic.ui.widget.materialSharedAxisYIn
 import me.spica27.spicamusic.ui.widget.materialSharedAxisYOut
-import org.koin.compose.viewmodel.koinActivityViewModel
 
 /** 加载中占位：保持歌词入口可见且可点击 */
 private const val LOADING_PLACEHOLDER = "· · ·"
@@ -48,31 +46,30 @@ private const val LOADING_PLACEHOLDER = "· · ·"
  * 无歌词时显示占位文案（仍可点击进入全屏页搜索/切换歌词源）。
  */
 @Composable
-fun MiniLyric(
+internal fun MiniLyric(
+    uiState: LyricsViewModel.UiState,
+    positionProvider: () -> Long,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // Activity 作用域共享实例：与全屏歌词模式同源，
-    // 全屏歌词内切换歌词源 / 调整偏移量后 mini 歌词同步生效
-    val viewModel: LyricsViewModel = koinActivityViewModel()
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val lyrics = uiState.displayed?.items
+    val isSynced = uiState.displayed?.isSynced == true
+    val offsetMs = uiState.lyricsOffsetMs
 
     // 当前播放时间（帧级更新）；行索引经 derivedStateOf 收敛，仅切行时触发重组
-    val currentTimeState = remember { mutableLongStateOf(0L) }
+    val currentTimeState = remember { mutableLongStateOf(positionProvider()) }
     // 仅前台时驱动时间轮询，节省电量。
     val lifecycleOwner = LocalLifecycleOwner.current
-    LaunchedEffect(lifecycleOwner) {
+    LaunchedEffect(lifecycleOwner, isSynced, positionProvider) {
+        if (!isSynced) return@LaunchedEffect
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 withFrameNanos { }
-                currentTimeState.longValue = viewModel.getCurrentPositionMs()
+                currentTimeState.longValue = positionProvider()
             }
         }
     }
 
-    val lyrics = uiState.displayed?.items
-    val isSynced = uiState.displayed?.isSynced == true
-    val offsetMs = uiState.lyricsOffsetMs
     // 先派生行索引（Int 等值比较，每帧计算零分配），
     // 行文本仅在索引变化时拼接，避免逐字歌词每帧 joinToString。
     // 纯文本歌词（isSynced=false）的 time 是行下标而非时间戳，跟随播放进度无意义，

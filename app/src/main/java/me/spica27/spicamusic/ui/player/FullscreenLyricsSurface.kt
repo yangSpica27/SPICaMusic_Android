@@ -1,151 +1,101 @@
+@file:Suppress("ktlint:standard:function-naming")
+
 package me.spica27.spicamusic.ui.player
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBackIosNew
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeState
 import me.spica27.spicamusic.R
-import me.spica27.spicamusic.artwork.MusicArtwork
-import me.spica27.spicamusic.ui.glass.LiquidGlassVariant
-import me.spica27.spicamusic.ui.glass.liquidGlass
-import me.spica27.spicamusic.ui.theme.Shapes
+import me.spica27.spicamusic.ui.theme.LocalReducedMotion
 import me.spica27.spicamusic.ui.theme.Spacing
-import me.spica27.spicamusic.ui.widget.AudioCover
+import me.spica27.spicamusic.ui.widget.LyricsToolsMenu
+import me.spica27.spicamusic.ui.widget.audio_seekbar.Material2SeekBar
 
-private val LyricsToolbarBottomInset = 112.dp
-
-/**
- * 展开播放器内部的全屏歌词前景。
- *
- * 该组件只负责展示与交互，不拥有导航状态；关闭歌词由播放器宿主处理。
- */
+/** 封面和歌曲信息由共享布局移入两个按钮之间。 */
 @Composable
-internal fun FullscreenLyricsSurface(
-    title: String,
-    artist: String,
-    artwork: MusicArtwork?,
+internal fun LyricsHeader(
+    state: LyricsViewModel.UiState,
     hazeState: HazeState,
-    isPlaying: Boolean,
     onBack: () -> Unit,
-    onPlayPauseClick: () -> Unit,
-    onPreviousClick: () -> Unit,
-    onNextClick: () -> Unit,
-    modifier: Modifier = Modifier,
+    onOffsetChange: (Long) -> Unit,
+    onChooseLyrics: () -> Unit,
 ) {
-    Box(modifier = modifier.fillMaxSize()) {
-        LyricsPanel(
-            modifier = Modifier.fillMaxSize(),
-            toolbarBottomInset = LyricsToolbarBottomInset,
-        )
-
-        FullscreenLyricsHeader(
-            title = title,
-            artist = artist,
-            artwork = artwork,
-            onBack = onBack,
-            modifier = Modifier.align(Alignment.TopCenter),
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onBack) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                contentDescription = stringResource(R.string.back_to_player),
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(32.dp),
+            )
+        }
+        LyricsToolsMenu(
             hazeState = hazeState,
+            offsetEnabled = state.displayed?.isSynced == true && !state.lyricsSuppressed,
+            offsetMs = state.lyricsOffsetMs,
+            onOffsetChange = onOffsetChange,
+            onChooseLyrics = onChooseLyrics,
         )
     }
 }
 
+/** 歌词模式的紧凑样式，与播放模式共用拖动预览和提交逻辑。 */
 @Composable
-private fun FullscreenLyricsHeader(
-    title: String,
-    artist: String,
-    artwork: MusicArtwork?,
-    onBack: () -> Unit,
+internal fun LyricsProgressBar(
+    position: Float,
+    duration: Long,
+    isSeeking: Boolean,
+    animateWave: Boolean,
+    onValueChange: (Float) -> Unit,
+    onValueChangeFinished: () -> Unit,
     modifier: Modifier = Modifier,
-    hazeState: HazeState,
 ) {
+    if (duration <= 0L) return
+    val fraction = (position / duration).coerceIn(0f, 1f)
+    val timeStyle = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum")
+    val colors = MaterialTheme.colorScheme
     Row(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = Spacing.Large, vertical = Spacing.Medium),
+        modifier = modifier.fillMaxWidth().padding(horizontal = Spacing.Small),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Spacing.Medium),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.Small),
     ) {
-        IconButton(
-            modifier =
-                Modifier
-                    .clip(CircleShape)
-                    .liquidGlass(
-                        hazeState,
-                        variant = LiquidGlassVariant.TopBar,
-                        shape = CircleShape,
-                    ),
-            onClick = onBack,
-            colors =
-                IconButtonDefaults.iconButtonColors(
-                    containerColor = Color.Transparent,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                ),
-        ) {
-            Icon(
-                imageVector = Icons.Default.ArrowBackIosNew,
-                contentDescription = stringResource(R.string.back_to_player),
-                modifier = Modifier.size(20.dp),
-            )
-        }
-
-        Box(
-            modifier =
-                Modifier
-                    .size(42.dp)
-                    .clip(Shapes.MediumCornerBasedShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-        ) {
-            AudioCover(
-                artwork = artwork,
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
-
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                modifier = Modifier.basicMarquee(),
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = artist,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                modifier = Modifier.basicMarquee(),
-            )
-        }
+        Text(
+            text = formatTime((fraction * duration).toLong()),
+            style = timeStyle,
+            color = if (isSeeking) colors.primary else colors.onSurfaceVariant,
+            maxLines = 1,
+        )
+        Material2SeekBar(
+            progress = fraction,
+            onProgressChange = onValueChange,
+            onProgressChangeFinished = onValueChangeFinished,
+            animateWave = animateWave && !LocalReducedMotion.current,
+            modifier = Modifier.weight(1f).height(48.dp),
+        )
+        Text(
+            text = formatTime(duration),
+            style = timeStyle,
+            color = colors.onSurfaceVariant,
+            maxLines = 1,
+        )
     }
 }

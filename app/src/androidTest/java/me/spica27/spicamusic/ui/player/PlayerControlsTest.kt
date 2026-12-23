@@ -66,9 +66,10 @@ class PlayerControlsTest : ComposeTestHost() {
     }
 
     @Test
-    fun everySliderCommitsOneSeekAndRestoresQualityLabel() {
+    fun bothLayoutsPreviewAndCommitOneSeekForEachSlider() {
         val styles = ProgressBarStyle.presets
         var style by mutableStateOf<ProgressBarStyle>(styles.first())
+        var lyricsMode by mutableStateOf(false)
         var seeking by mutableStateOf(false)
         var position by mutableFloatStateOf(0f)
         val commits = mutableListOf<Float>()
@@ -82,6 +83,7 @@ class PlayerControlsTest : ComposeTestHost() {
                         duration = 100_000L,
                         amplitudes = listOf(10, 20, 30),
                         progressBarStyle = style,
+                        lyricsMode = lyricsMode,
                         fftDrawData = fft,
                         quality = "44.1 kHz",
                         sliderHeight = 56.dp,
@@ -101,10 +103,12 @@ class PlayerControlsTest : ComposeTestHost() {
             }
         }
 
-        styles.forEachIndexed { index, nextStyle ->
+        val cases = styles.map { it to false } + (ProgressBarStyle.DynamicWaveform to true)
+        cases.forEachIndexed { index, (nextStyle, lyrics) ->
             compose.runOnIdle {
                 position = 0f
                 style = nextStyle
+                lyricsMode = lyrics
             }
             val slider = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress))
             slider.performTouchInput {
@@ -128,7 +132,11 @@ class PlayerControlsTest : ComposeTestHost() {
                 assertEquals(index + 1, commits.size)
                 assertTrue(commits.last() > 90_000f)
             }
-            compose.onNodeWithText("44.1 kHz").assertIsDisplayed()
+            if (lyrics) {
+                compose.onNodeWithText("44.1 kHz").assertDoesNotExist()
+            } else {
+                compose.onNodeWithText("44.1 kHz").assertIsDisplayed()
+            }
         }
     }
 }

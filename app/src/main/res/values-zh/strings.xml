@@ -406,6 +406,8 @@
 
   <!-- 歌词工具栏 -->
   <string name="lyrics_tool">歌词工具</string>
+  <string name="lyrics_offset">歌词偏移</string>
+  <string name="lyrics_offset_reset">重置歌词偏移</string>
   <string name="advance_half_second">提前 0.5 秒</string>
   <string name="delay_half_second">延迟 0.5 秒</string>
 

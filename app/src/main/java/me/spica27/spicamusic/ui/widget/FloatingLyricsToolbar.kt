@@ -1,24 +1,27 @@
+@file:Suppress("ktlint:standard:function-naming")
+
 package me.spica27.spicamusic.ui.widget
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,199 +31,116 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import dev.chrisbanes.haze.HazeState
 import me.spica27.spicamusic.R
+import me.spica27.spicamusic.ui.glass.LiquidGlassVariant
+import me.spica27.spicamusic.ui.glass.liquidGlass
 import me.spica27.spicamusic.ui.theme.Shapes
+import me.spica27.spicamusic.ui.theme.Spacing
 import java.util.Locale
 
-/**
- * 歌词页浮动工具栏
- *
- * 提供歌词偏移量调节和打开歌词来源选择面板功能
- *
- * @param offsetMs 当前歌词偏移量（毫秒）
- * @param onOffsetChange 偏移量变化回调
- * @param onOpenLyricsSwitcher 打开歌词来源面板回调
- * @param modifier 布局修饰符
- */
+/** 工具收在歌曲信息右侧。切换来源始终可用，时间校准仅在同步歌词中显示。 */
 @Composable
-fun FloatingLyricsToolbar(
+internal fun LyricsToolsMenu(
+    hazeState: HazeState,
+    offsetEnabled: Boolean,
     offsetMs: Long,
     onOffsetChange: (Long) -> Unit,
-    onOpenLyricsSwitcher: () -> Unit,
+    onChooseLyrics: () -> Unit,
     modifier: Modifier = Modifier,
-    offsetEnabled: Boolean = true,
 ) {
-    var isExpanded by remember { mutableStateOf(false) }
-
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.End,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        // 展开的工具栏内容
-        AnimatedVisibility(
-            visible = isExpanded,
-            enter =
-                fadeIn(spring(stiffness = Spring.StiffnessMedium)) +
-                    expandHorizontally(
-                        spring(stiffness = Spring.StiffnessMedium),
-                        expandFrom = Alignment.End,
+    var expanded by remember { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    Box(modifier) {
+        IconButton(onClick = { expanded = true }) {
+            Box(
+                modifier =
+                    Modifier.size(40.dp).liquidGlass(
+                        hazeState = hazeState,
+                        variant = LiquidGlassVariant.TopBar,
+                        shape = CircleShape,
+                        fallbackColor = colors.onSurface.copy(alpha = 0.08f),
                     ),
-            exit =
-                fadeOut(spring(stiffness = Spring.StiffnessMedium)) +
-                    shrinkHorizontally(
-                        spring(stiffness = Spring.StiffnessMedium),
-                        shrinkTowards = Alignment.End,
-                    ),
-        ) {
-            Column(
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                // 偏移量调节栏
-                if (offsetEnabled) {
-                    OffsetAdjustBar(
-                        offsetMs = offsetMs,
-                        onOffsetChange = onOffsetChange,
-                    )
-                }
-
-                // 切换歌词来源按钮（常驻：无内嵌/在线时用户仍可进入选择本地文件）
-                SwitchLyricsButton(
-                    onClick = {
-                        isExpanded = false
-                        onOpenLyricsSwitcher()
-                    },
+                Icon(
+                    imageVector = Icons.Rounded.Tune,
+                    contentDescription = stringResource(R.string.lyrics_tool),
+                    tint = if (offsetEnabled && offsetMs != 0L) colors.primary else colors.onSurface,
+                    modifier = Modifier.size(22.dp),
                 )
             }
         }
-
-        // 主按钮（展开/收起）
-        LyricsCircleButton(
-            onClick = { isExpanded = !isExpanded },
-            size = 44.dp,
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            shape = Shapes.ExtraLarge1CornerBasedShape,
+            containerColor = colors.surfaceContainer,
+            modifier = Modifier.width(256.dp),
         ) {
-            Icon(
-                imageVector = if (isExpanded) Icons.Rounded.Close else Icons.Rounded.Tune,
-                contentDescription = if (isExpanded) stringResource(R.string.collapse) else stringResource(R.string.lyrics_tool),
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(22.dp),
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.choose_lyrics)) },
+                leadingIcon = { Icon(Icons.Rounded.SwapHoriz, contentDescription = null, tint = colors.primary) },
+                onClick = {
+                    expanded = false
+                    onChooseLyrics()
+                },
             )
+            if (offsetEnabled) {
+                HorizontalDivider(modifier = Modifier.padding(horizontal = Spacing.Large), color = colors.outlineVariant)
+                Column(
+                    modifier = Modifier.padding(horizontal = Spacing.Large, vertical = Spacing.Medium),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.Small),
+                ) {
+                    Text(
+                        text = stringResource(R.string.lyrics_offset),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.onSurfaceVariant,
+                    )
+                    OffsetAdjustBar(offsetMs, onOffsetChange)
+                }
+            }
         }
     }
 }
 
-/**
- * 偏移量调节栏
- */
+/** 偏移量加到播放时间上，因此正值会让歌词提前。点按中间的数值归零。 */
 @Composable
 private fun OffsetAdjustBar(
     offsetMs: Long,
     onOffsetChange: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = MaterialTheme.colorScheme
     LyricsPill(
-        modifier = modifier,
-        shape = Shapes.LargeCornerBasedShape,
-        horizontalPadding = 4.dp,
-        verticalPadding = 4.dp,
+        modifier = modifier.fillMaxWidth(),
+        shape = CircleShape,
+        containerColor = colors.surfaceContainerHighest,
+        horizontalPadding = 0.dp,
+        verticalPadding = 0.dp,
     ) {
-        // -0.5s 按钮
-        ToolbarIconButton(
-            onClick = { onOffsetChange(offsetMs - 500) },
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Remove,
-                contentDescription = stringResource(R.string.advance_half_second),
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(18.dp),
-            )
+        IconButton(onClick = { onOffsetChange(offsetMs - 500L) }) {
+            Icon(Icons.Rounded.Remove, contentDescription = stringResource(R.string.delay_half_second))
         }
-
-        // 偏移量显示
-        val offsetText = formatOffset(offsetMs)
-        Text(
-            text = offsetText,
-            style = LyricsControlDefaults.pillLabelTextStyle,
-            color = MaterialTheme.colorScheme.onSurface,
+        Box(
             modifier =
                 Modifier
-                    .clip(Shapes.LargeCornerBasedShape)
-                    .clickable { onOffsetChange(0) } // 点击重置
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-        )
-
-        // +0.5s 按钮
-        ToolbarIconButton(
-            onClick = { onOffsetChange(offsetMs + 500) },
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .clickable(role = Role.Button, onClickLabel = stringResource(R.string.lyrics_offset_reset)) { onOffsetChange(0L) },
+            contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = Icons.Rounded.Add,
-                contentDescription = stringResource(R.string.delay_half_second),
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(18.dp),
+            Text(
+                text = if (offsetMs == 0L) "0.0s" else String.format(Locale.ROOT, "%+.1fs", offsetMs / 1000f),
+                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                color = if (offsetMs == 0L) colors.onSurface else colors.primary,
             )
         }
-    }
-}
-
-/**
- * 切换歌词按钮
- */
-@Composable
-private fun SwitchLyricsButton(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    LyricsPill(
-        modifier = modifier,
-        onClick = onClick,
-        shape = Shapes.ExtraLargeCornerBasedShape,
-    ) {
-        Icon(
-            imageVector = Icons.Rounded.SwapHoriz,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.size(18.dp),
-        )
-        Text(
-            text = stringResource(R.string.toggle_lyrics),
-            style = LyricsControlDefaults.pillLabelTextStyle,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-    }
-}
-
-/**
- * 工具栏小按钮
- */
-@Composable
-private fun ToolbarIconButton(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
-) {
-    LyricsCircleButton(
-        onClick = onClick,
-        modifier = modifier,
-        size = 32.dp,
-        containerColor = androidx.compose.ui.graphics.Color.Transparent,
-    ) {
-        content()
-    }
-}
-
-/**
- * 格式化偏移量显示
- */
-private fun formatOffset(offsetMs: Long): String {
-    val seconds = offsetMs / 1000f
-    return when {
-        offsetMs == 0L -> "0.0s"
-        offsetMs > 0 -> String.format(Locale.CHINESE, "+%.1fs", seconds)
-        else -> String.format(Locale.CHINESE, "%.1fs", seconds)
+        IconButton(onClick = { onOffsetChange(offsetMs + 500L) }) {
+            Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.advance_half_second))
+        }
     }
 }

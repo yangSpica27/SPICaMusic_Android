@@ -405,6 +405,8 @@
 
   <!-- 歌词工具栏 -->
   <string name="lyrics_tool">Lyrics Tool</string>
+  <string name="lyrics_offset">Lyrics timing</string>
+  <string name="lyrics_offset_reset">Reset timing</string>
   <string name="advance_half_second">Advance 0.5s</string>
   <string name="delay_half_second">Delay 0.5s</string>
 

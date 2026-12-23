@@ -21,14 +21,13 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -37,9 +36,8 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -57,7 +55,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -80,6 +77,7 @@ import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
@@ -105,7 +103,7 @@ import me.spica27.spicamusic.R
 import me.spica27.spicamusic.common.entity.LyricItem
 import me.spica27.spicamusic.common.entity.getSentenceContent
 import me.spica27.spicamusic.common.entity.voiceAgents
-import me.spica27.spicamusic.ui.theme.Shapes
+import me.spica27.spicamusic.ui.theme.Spacing
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
@@ -119,7 +117,7 @@ private object LyricUIConstants {
     /** 歌词行没有可显示的正文时使用的占位文字。 */
     const val EMPTY_WORD_PLACEHOLDER = " · · · "
 
-    /** 歌词列表的水平内边距，也是拖动预览控件的末端留白（dp）。 */
+    /** 拖动定位预览按钮的末端留白（dp）。 */
     const val SEEK_PREVIEW_END_PADDING = 16
 
     /** 歌词行退出高亮后恢复到的缩放倍数。 */
@@ -129,32 +127,43 @@ private object LyricUIConstants {
 
     /** 两行紧接或重叠时，滚动到下一行的最短时长。 */
     const val LINE_MOVE_MIN_DURATION_MS = 480
+
     /** 切行位移的最长时长。上一行缺少结束时间时也使用此值。 */
     const val LINE_MOVE_MAX_DURATION_MS = 750
+
     /** 上一行结束到下一行开始的间隔下限，低于此值时采用最短位移时长。 */
     const val LINE_GAP_MIN_MS = 200L
+
     /** 行间隔上限，两端阈值之间的位移时长按间隔线性插值。 */
     const val LINE_GAP_MAX_MS = 750L
 
     /** 当前行下方第一行的位移延迟，后续各行的延迟增量逐行递减。 */
     const val LINE_STAGGER_UNIT_MS = 25f
+
     /** 参与错峰计算的最大行距，超过这一行距的歌词使用相同延迟。 */
     const val LINE_STAGGER_MAX_DISTANCE = 4
 
     /** 普通逐行歌词进入高亮后，开始放大前的等待时间。 */
     const val ACTIVE_SCALE_DELAY_MS = 150
+
     /** 普通逐行歌词放大到当前行尺寸的时长。 */
     const val ACTIVE_SCALE_DURATION_MS = 500
+
     /** 普通逐行歌词退出高亮后，开始缩小前的等待时间。 */
     const val INACTIVE_SCALE_DELAY_MS = 50
+
     /** 普通逐行歌词恢复原始尺寸的时长。 */
     const val INACTIVE_SCALE_DURATION_MS = 350
+
     /** 普通逐行歌词进入高亮后，开始提亮前的等待时间。 */
     const val ACTIVE_ALPHA_DELAY_MS = 250
+
     /** 普通逐行歌词过渡到完全不透明的时长。 */
     const val ACTIVE_ALPHA_DURATION_MS = 250
+
     /** 普通逐行歌词退出高亮后，开始变暗前的等待时间。 */
     const val INACTIVE_ALPHA_DELAY_MS = 250
+
     /** 普通逐行歌词过渡到目标透明度的时长。 */
     const val INACTIVE_ALPHA_DURATION_MS = 350
 
@@ -163,10 +172,12 @@ private object LyricUIConstants {
 
     /** 与当前行的距离每增加一行，整行不透明度减少的量。 */
     const val EMPHASIS_FACTOR = 0.18f
+
     /** 远处歌词行的不透明度下限，保证仍能辨认上下文。 */
-    const val MIN_EMPHASIS = 0.35f
+    const val MIN_EMPHASIS = 0.48f
+
     /** 行模糊半径的基准值（dp），实际半径按整行不透明度的下降幅度计算。 */
-    const val MAX_BLUR_RADIUS = 6f
+    const val MAX_BLUR_RADIUS = 1.5f
 
     /** 手动滚动停止后，保留时间预览和跳转按钮的时长。 */
     const val SEEK_OVERLAY_HIDE_DELAY = 450L
@@ -178,35 +189,46 @@ private object LyricUIConstants {
 
     /** 主句已唱部分的不透明度。 */
     const val WORD_SUNG_ALPHA = 1f
+
     /** 主句未唱部分的不透明度，也是逐字行退出高亮后的蒙版目标值。 */
-    const val WORD_UNSUNG_ALPHA = 0.21f
+    const val WORD_UNSUNG_ALPHA = 0.48f
 
     /** 逐字翻译已唱部分的不透明度。 */
     const val WORD_TRANSLATION_SUNG_ALPHA = 0.92f
+
     /** 逐字翻译未唱部分的不透明度。 */
     const val WORD_TRANSLATION_UNSUNG_ALPHA = 0.52f
+
     /** 逐字音译已唱部分的不透明度。 */
     const val WORD_TRANSLITERATION_SUNG_ALPHA = 0.91f
+
     /** 逐字音译未唱部分的不透明度。 */
     const val WORD_TRANSLITERATION_UNSUNG_ALPHA = 0.50f
 
     /** 伴唱正文已唱部分的不透明度，低于主句以区分声部。 */
     const val ACCOMPANIMENT_SUNG_ALPHA = 0.35f
+
     /** 伴唱正文未唱部分的不透明度。 */
     const val ACCOMPANIMENT_UNSUNG_ALPHA = 0.18f
+
     /** 伴唱翻译和音译的已唱不透明度，也用于没有逐字时间的伴唱辅助文字。 */
     const val ACCOMPANIMENT_SECONDARY_SUNG_ALPHA = 0.30f
+
     /** 伴唱翻译和音译未唱部分的不透明度。 */
     const val ACCOMPANIMENT_SECONDARY_UNSUNG_ALPHA = 0.16f
 
     /** 逐字行中没有独立时间轴的翻译文本不透明度。 */
     const val TRANSLATION_TEXT_ALPHA = 0.72f
+
     /** 逐字行中没有独立时间轴的音译文本不透明度。 */
     const val TRANSLITERATION_TEXT_ALPHA = 0.7f
+
     /** 普通逐行歌词处于高亮时的译文不透明度。 */
     const val ACTIVE_TRANSLATION_ALPHA = 0.85f
+
     /** 普通逐行歌词未高亮时的译文不透明度。 */
     const val INACTIVE_TRANSLATION_ALPHA = 0.8f
+
     /** 正文上方注音小字的不透明度。 */
     const val RUBY_TEXT_ALPHA = 0.68f
 
@@ -215,6 +237,7 @@ private object LyricUIConstants {
 
     /** 长音外发光达到峰值时的不透明度。 */
     const val WORD_GLOW_ALPHA = 0.3f
+
     /** 长音外发光的最大模糊半径（像素）。 */
     const val WORD_GLOW_BLUR_RADIUS = 16f
 
@@ -223,19 +246,25 @@ private object LyricUIConstants {
 
     /** 触发长音特效所需的最短整词时长。 */
     const val SLOW_WORD_MIN_DURATION_MS = 1_000L
+
     /** 平均每个字符的演唱时长还须超过此阈值，避免快速唱出的长单词触发特效。 */
     const val SLOW_WORD_CHAR_DURATION_THRESHOLD_MS = 200f
+
     /** 单个字符动画占整词时长的比例，剩余时间用于错开各字符的起点。 */
     const val SLOW_WORD_ANIMATION_DURATION_RATIO = 0.88f
+
     /** 长音字符相对原始尺寸的最大放大增量。 */
     const val SLOW_WORD_MAX_SCALE_INCREASE = 0.1f
+
     /** 字符向上越过基线的最大距离占浮动距离基准值的比例。 */
     const val SLOW_WORD_MAX_DIP = 0.5f
+
     /** 长音字符相对正文的浮动距离基准值（像素），独立于整词抬升。 */
     const val SLOW_WORD_MAX_FLOAT_OFFSET_PX = 4f
 
     /** 在伴唱开始前和结束后各延长的可见时间，为进出场动画留出余量。 */
     const val ACCOMPANIMENT_VISIBILITY_PADDING_MS = 600L
+
     /** 伴唱淡入淡出、缩放、滑动和展开收起共用的单次过渡时长。 */
     const val ACCOMPANIMENT_ANIMATION_DURATION_MS = 480
 
@@ -258,6 +287,7 @@ private val ActiveScaleSpec =
         delayMillis = LyricUIConstants.ACTIVE_SCALE_DELAY_MS,
         easing = LyricLineMoveEasing,
     )
+
 /** 普通逐行歌词退出高亮时的缩小动画。 */
 private val InactiveScaleSpec =
     tween<Float>(
@@ -265,6 +295,7 @@ private val InactiveScaleSpec =
         delayMillis = LyricUIConstants.INACTIVE_SCALE_DELAY_MS,
         easing = LyricLineMoveEasing,
     )
+
 /** 普通逐行歌词进入高亮时的淡入动画。 */
 private val ActiveAlphaSpec =
     tween<Float>(
@@ -272,6 +303,7 @@ private val ActiveAlphaSpec =
         delayMillis = LyricUIConstants.ACTIVE_ALPHA_DELAY_MS,
         easing = LyricLineAlphaEasing,
     )
+
 /** 普通逐行歌词退出高亮时的淡出动画。 */
 private val InactiveAlphaSpec =
     tween<Float>(
@@ -282,8 +314,10 @@ private val InactiveAlphaSpec =
 
 /** 逐字行进入高亮时，缩放、已唱区域亮度、整行透明度和模糊同步过渡。 */
 private val WordLineEnterSpec = tween<Float>(durationMillis = 450)
+
 /** 正常切行时短暂保留末字的完整高亮，再同步淡出。 */
 private val WordLineExitSpec = tween<Float>(durationMillis = 400, delayMillis = LyricUIConstants.WORD_LINE_HOLD_MS)
+
 /** 快速切行或拖动预览时跳过停留，淡出时长保持不变。 */
 private val WordLineFastExitSpec = tween<Float>(durationMillis = 400)
 
@@ -455,17 +489,17 @@ private fun rememberLyricsUIStyle(displayMode: LyricsDisplayMode): LyricsUIStyle
         when (displayMode) {
             LyricsDisplayMode.Fullscreen ->
                 LyricsUIStyle(
-                    mainTextStyle = typography.headlineMedium.copy(fontWeight = mainFontWeight),
-                    translationTextStyle = typography.titleMedium,
+                    mainTextStyle = typography.headlineSmall.copy(fontWeight = mainFontWeight),
+                    translationTextStyle = typography.bodyLarge,
                     wordsTextStyle = typography.headlineSmall.copy(fontWeight = mainFontWeight),
-                    wordsTranslationTextStyle = typography.bodySmall,
+                    wordsTranslationTextStyle = typography.bodyLarge,
                     phoneticTextStyle = typography.bodySmall,
                     rubyTextStyle = typography.labelSmall.copy(fontSize = 10.sp),
                     accompanimentTextStyle = typography.titleMedium,
-                    activeScale = 1.12f,
-                    itemSpacing = 12.dp,
-                    horizontalPadding = 24.dp,
-                    verticalPadding = 16.dp,
+                    activeScale = 1.08f,
+                    itemSpacing = Spacing.Medium,
+                    horizontalPadding = Spacing.ExtraLarge,
+                    verticalPadding = Spacing.Small,
                     sweepFeather = 30.dp,
                 )
 
@@ -656,7 +690,6 @@ fun LyricsUI(
                 contentPadding =
                     PaddingValues(
                         vertical = selectionPadding + keepAliveZone,
-                        horizontal = LyricUIConstants.SEEK_PREVIEW_END_PADDING.dp,
                     ),
                 state = lazyListState,
             ) {
@@ -846,7 +879,7 @@ private fun PlainLyricsList(
                 text = content,
                 style = style.mainTextStyle,
                 color = textColor,
-                textAlign = TextAlign.Center,
+                textAlign = TextAlign.Start,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -887,6 +920,15 @@ private fun lineTransformOrigin(
         pivotFractionY = 0.5f,
     )
 
+/** 按最大缩放倍数一次性预留行宽，长句高亮时不会被裁切或临时换行。 */
+private fun Modifier.lyricLineInsets(
+    style: LyricsUIStyle,
+    alignment: Alignment.Horizontal,
+): Modifier =
+    padding(horizontal = style.horizontalPadding, vertical = style.verticalPadding)
+        .wrapContentWidth(alignment)
+        .fillMaxWidth(1f / style.activeScale)
+
 /** 展示普通歌词行。 */
 @Composable
 private fun LyricLine(
@@ -906,6 +948,7 @@ private fun LyricLine(
 ) {
     val inactiveTextColor = MaterialTheme.colorScheme.onSurface
     val activeTextColor = voiceAccent ?: MaterialTheme.colorScheme.onSurface
+    val anchorRight = alignEnd != (LocalLayoutDirection.current == LayoutDirection.Rtl)
     val horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start
     val textAlign = if (alignEnd) TextAlign.End else TextAlign.Start
     val blurEffect = rememberLineBlurEffect(blurRadius)
@@ -923,14 +966,11 @@ private fun LyricLine(
                     // 绕对齐边缩放，保持对齐边位置不变。
                     transformOrigin =
                         lineTransformOrigin(
-                            alignEnd = alignEnd,
+                            alignEnd = anchorRight,
                             paddingFraction = if (size.width > 0f) style.horizontalPadding.toPx() / size.width else 0f,
                         )
                     renderEffect = blurEffect
-                }.padding(
-                    horizontal = style.horizontalPadding,
-                    vertical = style.verticalPadding,
-                ),
+                }.lyricLineInsets(style, horizontalAlignment),
     ) {
         if (showSongPart || (displayOptions.showAgentLabel && agents.hasUsefulLabels())) {
             LineContextLabel(
@@ -1291,6 +1331,7 @@ private fun WordsLyricLine(
     val textColor = voiceAccent ?: colorScheme.onSurface
     val translationColor = textColor.copy(alpha = LyricUIConstants.TRANSLATION_TEXT_ALPHA)
     val transliterationColor = textColor.copy(alpha = LyricUIConstants.TRANSLITERATION_TEXT_ALPHA)
+    val anchorRight = alignEnd != (LocalLayoutDirection.current == LayoutDirection.Rtl)
     val horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start
     val textAlign = if (alignEnd) TextAlign.End else TextAlign.Start
     val renderWords =
@@ -1326,17 +1367,14 @@ private fun WordsLyricLine(
                     // 绕对齐边缩放，保持对齐边位置不变。
                     transformOrigin =
                         lineTransformOrigin(
-                            alignEnd = alignEnd,
+                            alignEnd = anchorRight,
                             paddingFraction = if (size.width > 0f) style.horizontalPadding.toPx() / size.width else 0f,
                         )
                     renderEffect = blurEffects.forAlpha(alpha)
                     // 扫描蒙版只作用于本行离屏缓冲，避免穿透背景。
                     compositingStrategy = CompositingStrategy.Offscreen
                 }.sweepMaskHost(maskRegistry, sweepFeatherPx)
-                .padding(
-                    horizontal = style.horizontalPadding,
-                    vertical = style.verticalPadding,
-                ),
+                .lyricLineInsets(style, horizontalAlignment),
     ) {
         if (showSongPart || (displayOptions.showAgentLabel && agents.hasUsefulLabels())) {
             LineContextLabel(
@@ -2198,43 +2236,21 @@ private fun SeekPreview(
     timeText: String,
     onSeek: () -> Unit,
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    FilledTonalButton(
+        onClick = onSeek,
         modifier = Modifier.padding(end = LyricUIConstants.SEEK_PREVIEW_END_PADDING.dp),
+        contentPadding = PaddingValues(horizontal = Spacing.Medium, vertical = Spacing.Small),
     ) {
-        Box(
-            modifier =
-                Modifier
-                    .clip(Shapes.ExtraLarge1CornerBasedShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f))
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-        ) {
-            Text(
-                text = timeText,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-        }
-
-        IconButton(
-            onClick = onSeek,
-            modifier =
-                Modifier
-                    .width(88.dp)
-                    .height(44.dp),
-            colors =
-                IconButtonDefaults.iconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                ),
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.PlayArrow,
-                contentDescription = stringResource(R.string.seek_to_lyric_line),
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-            )
-        }
+        Icon(
+            imageVector = Icons.Rounded.PlayArrow,
+            contentDescription = stringResource(R.string.seek_to_lyric_line),
+            modifier = Modifier.size(20.dp),
+        )
+        Text(
+            text = timeText,
+            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+            modifier = Modifier.padding(start = Spacing.ExtraSmall),
+        )
     }
 }
 
