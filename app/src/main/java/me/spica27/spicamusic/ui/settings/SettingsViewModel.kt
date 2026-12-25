@@ -84,6 +84,17 @@ class SettingsViewModel(
         }
     }
 
+    val allowConcurrentPlayback =
+        settingsUseCases
+            .getBoolean(SettingsUseCases.Keys.ALLOW_CONCURRENT_PLAYBACK, false)
+            .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun setAllowConcurrentPlayback(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsUseCases.setBoolean(SettingsUseCases.Keys.ALLOW_CONCURRENT_PLAYBACK, enabled)
+        }
+    }
+
     // 动态频谱
     val dynamicSpectrumBackground =
         settingsUseCases

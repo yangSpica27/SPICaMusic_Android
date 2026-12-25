@@ -418,6 +418,8 @@
   <string name="settings_dark_mode_subtitle">Enable dark theme</string>
   <string name="settings_playback">Playback</string>
   <string name="settings_sound_effects_subtitle">Equalizer, loudness and other effects</string>
+  <string name="settings_allow_concurrent_playback">Play alongside other apps</string>
+  <string name="settings_allow_concurrent_playback_subtitle">Keep music playing when another app plays audio</string>
   <string name="settings_keep_screen_on">Keep Screen On</string>
   <string name="settings_keep_screen_on_subtitle">Keep screen on during playback</string>
   <string name="settings_dynamic_spectrum">Dynamic Spectrum Background</string>

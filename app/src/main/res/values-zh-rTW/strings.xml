@@ -417,6 +417,8 @@
   <string name="settings_dark_mode_subtitle">啟用深色主題</string>
   <string name="settings_playback">播放</string>
   <string name="settings_sound_effects_subtitle">均衡器、響度等音效設定</string>
+  <string name="settings_allow_concurrent_playback">與其他應用程式同時播放</string>
+  <string name="settings_allow_concurrent_playback_subtitle">其他應用程式播放音訊時，音樂繼續播放</string>
   <string name="settings_keep_screen_on">螢幕常亮</string>
   <string name="settings_keep_screen_on_subtitle">播放時保持螢幕常亮</string>
   <string name="settings_dynamic_spectrum">動態頻譜背景</string>

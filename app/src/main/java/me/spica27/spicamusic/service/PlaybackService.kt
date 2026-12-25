@@ -24,8 +24,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.guava.future
+import kotlinx.coroutines.launch
 import me.spica27.spicamusic.dsp.InteractiveAudioTrackBufferSizeProvider
+import me.spica27.spicamusic.feature.settings.domain.SettingsUseCases
 import me.spica27.spicamusic.player.api.IMusicPlayer
 import me.spica27.spicamusic.player.impl.utils.MediaLibrary
 import org.koin.android.ext.android.inject
@@ -39,6 +42,7 @@ import timber.log.Timber
 @UnstableApi
 class PlaybackService : MediaLibraryService() {
     private val player: IMusicPlayer by inject()
+    private val settings: SettingsUseCases by inject()
 
     private var mediaSession: MediaLibrarySession? = null
     private lateinit var exoPlayer: ExoPlayer
@@ -103,12 +107,34 @@ class PlaybackService : MediaLibraryService() {
                 ).setUsePlatformDiagnostics(false)
                 .build()
 
+        val audioFocus =
+            PlaybackAudioFocus { handleAudioFocus ->
+                exoPlayer.setAudioAttributes(exoPlayer.audioAttributes, handleAudioFocus)
+            }
+        serviceScope.launch(Dispatchers.Main.immediate) {
+            audioFocus.observe(settings.getBoolean(SettingsUseCases.Keys.ALLOW_CONCURRENT_PLAYBACK, false))
+        }
+
         mediaSession =
             MediaLibrarySession
                 .Builder(
                     this,
                     exoPlayer,
                     object : MediaLibrarySession.Callback {
+                        override fun onAddMediaItems(
+                            mediaSession: MediaSession,
+                            controller: MediaSession.ControllerInfo,
+                            mediaItems: List<MediaItem>,
+                        ): ListenableFuture<List<MediaItem>> {
+                            val items = super.onAddMediaItems(mediaSession, controller, mediaItems)
+                            // 冷启动时先应用已保存的设置，避免首曲短暂抢占其他应用的焦点。
+                            if (audioFocus.isReady) return items
+                            return serviceScope.future {
+                                audioFocus.awaitReady()
+                                items.await()
+                            }
+                        }
+
                         override fun onGetLibraryRoot(
                             session: MediaLibrarySession,
                             browser: MediaSession.ControllerInfo,

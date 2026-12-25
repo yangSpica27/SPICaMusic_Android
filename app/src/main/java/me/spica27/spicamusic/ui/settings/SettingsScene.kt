@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ShowChart
+import androidx.compose.material.icons.filled.Audiotrack
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.BlurOn
@@ -120,6 +121,7 @@ fun SettingsScreen() {
     val liquidGlassEnabled by viewModel.liquidGlassEnabled.collectAsStateWithLifecycle()
     val bottomBarLayout by viewModel.bottomBarLayout.collectAsStateWithLifecycle()
     val keepScreenOn by viewModel.keepScreenOn.collectAsStateWithLifecycle()
+    val allowConcurrentPlayback by viewModel.allowConcurrentPlayback.collectAsStateWithLifecycle()
     val backgroundValue by viewModel.dynamicSpectrumBackground.collectAsStateWithLifecycle()
     val coverTapValue by viewModel.dynamicCoverType.collectAsStateWithLifecycle()
     val progressWaveformValue by viewModel.progressBarStyle.collectAsStateWithLifecycle()
@@ -310,6 +312,14 @@ fun SettingsScreen() {
                             } ?: stringResource(R.string.settings_sleep_timer_subtitle),
                         icon = Icons.Default.Bedtime,
                         onClick = { backStack.add(SleepTimerRoute) },
+                    )
+                    SettingsItemDivider()
+                    SwitchRow(
+                        title = stringResource(R.string.settings_allow_concurrent_playback),
+                        summary = stringResource(R.string.settings_allow_concurrent_playback_subtitle),
+                        icon = Icons.Default.Audiotrack,
+                        checked = allowConcurrentPlayback,
+                        onCheckedChange = viewModel::setAllowConcurrentPlayback,
                     )
                     SettingsItemDivider()
                     SwitchRow(
